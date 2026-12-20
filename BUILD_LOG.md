@@ -90,6 +90,13 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
   - **One draft came back as a single paragraph.** Headings and lists are put back on their own lines.
   - **A blocked draft left its slot to an older, overlapping draft.** Now the next candidate question fills the slot, and the export uses only the latest run's drafts.
 
+- **Testing round on 21 Dec, done like a reviewer:**
+  - **Security:** the dashboard's markdown renderer passed raw HTML through (`<script>`, `onerror=`, `javascript:` links). Drafts are written by a model that reads untrusted comments, so that was a real injection path. HTML is now escaped before rendering, and only http(s) links reach an `href` anywhere.
+  - **Distinct groups:** the top 30 had same-intent pairs that embeddings couldn't separate in one narrow category, e.g. "How should I dilute rosemary oil?" and "Do I need to mix rosemary oil with anything?". One Gemini pass over the top labels now merges sets one FAQ answer would cover, and the biggest group keeps its id. A first "be strict" prompt merged nothing; concrete same and not-same examples fixed it. The merge varies a little between runs (once it also merged the two dandruff-shampoo groups, once it didn't).
+  - **Brand detection:** a loose search over 196 real answers found one miss, "Pilgrims's", now handled, and no false counts.
+  - **Claim-check false positives:** a cited thread's *title* ("Any dermatologist recommended serum?") and a shopper's *question* used as a heading ("Will it stop hair fall completely?") were blocked as Pilgrim's own claims. Link text and question sentences are now exempt; our own sentences are still checked.
+  - **Output files:** an automated check of `questions.csv` (30 unique groups, ISO dates, thread links only), `share_of_voice.csv` (unique date × model × brand, mentions ≤ total) and the 3 drafts all passes.
+
 ## 6. What's missing or fragile, and next steps
 
 - **Reddit coverage depends on Google's index.** It's recent but not complete. The next step is to apply for Reddit Data API access and add it as a source.
@@ -107,6 +114,19 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
 | Question groups | 93 (61 recurring) | 96 (65 recurring) |
 | Pilgrim in Gemini 3.5 Flash-Lite answers | 6/24 (Mamaearth 12, Minimalist 10, Plum 6) | 8/24 (Mamaearth 9, Minimalist 9, Plum 7) |
 | Pilgrim in Flash-Lite + Google results | 2/24 (Mamaearth 6) | 4/24 (Mamaearth 6, Minimalist 4) |
+
+**Rerun stability (the brief's "rerun your measurement" test).** On 21 Dec I re-measured Gemini 3.5 Flash-Lite independently into a scratch database (24 questions × 3 samples) and compared it with the production run from the same day:
+
+| Brand | Production | Rerun |
+| --- | --- | --- |
+| Mamaearth | 9/24 | 10/24 |
+| Minimalist | 9/24 | 9/24 |
+| **Pilgrim** | **8/24** | **9/24** |
+| Plum | 7/24 | 7/24 |
+| The Derma Co | 0/24 | 0/24 |
+| WOW Skin Science | 1/24 | 2/24 |
+
+Every brand is within one question and the ranking is the same. For the 144 question × brand decisions, the two runs agreed on **93.8%** (Pilgrim 21/24, Derma Co 24/24). So a week-on-week change of one question is noise, and a change of three or more is worth acting on.
 
 **Top questions** (21 Dec):
 - What is the best treatment for severe hair fall and dandruff?
