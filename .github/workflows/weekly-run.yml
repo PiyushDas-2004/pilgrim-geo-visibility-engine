@@ -45,4 +45,5 @@ jobs:
           git add output
           if git diff --cached --quiet; then echo "No changes in output/"; exit 0; fi
           git commit -m "Weekly run $(date -u +%F): questions, share of voice, drafts"
-          git push
+          # Someone may have pushed while the run was going: rebase, then push (retry once).
+          git pull --rebase origin main && git push || (sleep 5 && git pull --rebase origin main && git push)
