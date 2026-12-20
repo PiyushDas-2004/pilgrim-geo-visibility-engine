@@ -188,3 +188,13 @@ def test_circuit_breaker_skips_a_model_that_is_down(db, monkeypatch):
     assert calls.count("gemma-4-31b") == 2 * 2          # two questions, two samples each, then skipped
     assert "gemma-4-31b" in out["skipped"] and calls.count("gemini") == 6 * 3
     assert db.query(SovResult).filter_by(model="gemma-4-31b").count() == 0   # no fake "0 mentions"
+
+
+def test_hinglish_questions_are_redone_in_english(db):
+    from app.models import Question
+    pipeline.store(db, [found("youtube", "c1", "", text="Hair fall ko kaise roke? rosemary oil")], 1)
+    s = db.query(Signal).one()
+    db.add(Question(signal_id=s.id, text="Hair fall ko kaise roke?")); db.commit()
+    assert questions.redo_non_english(db) == 1
+    out = questions.extract_new(db)
+    assert db.query(Question).one().text == "Does rosemary oil really help hair growth?"

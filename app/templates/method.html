@@ -5,7 +5,7 @@
 <section class="card"><div class="card-body">
 <dl class="kv">
   <dt>Where questions come from</dt><dd>Reddit, Quora and forum threads found through Google's index (Serper API), Google's "People also ask", and question-style YouTube comments (YouTube Data API). Reddit's own API needs manual approval since November 2025, so we never call Reddit directly; every question links back to its thread.</dd>
-  <dt>Grouping</dt><dd>Gemini rewrites each post as one plain question; Gemini embeddings group them by meaning (agglomerative clustering, cosine distance {{ '%.2f'|format(0.30) }}); groups keep a stable id across weeks.</dd>
+  <dt>Grouping</dt><dd>Gemini rewrites each post as one plain question; Gemini embeddings group them by meaning (agglomerative clustering, complete linkage, cosine distance 0.12); groups keep a stable id across weeks.</dd>
   <dt>Ranking</dt><dd>Sum of recency weights of the posts in a group (a post 90 days old counts half). Groups seen more than once come first.</dd>
   <dt>Models measured</dt><dd>{% for m in models %}{{ MODEL_NAMES.get(m, m) }}{{ ', ' if not loop.last }}{% endfor %}. "Gemini + Google results" answers only from the top 6 Google results for the question and cites them, like an AI search engine.</dd>
   <dt>Samples</dt><dd>Gemini {{ settings.gemini_samples }}×, Gemma {{ settings.gemma_samples }}×, grounded {{ settings.grounded_samples }}× per question per run. A brand counts for a question when most samples name it.</dd>

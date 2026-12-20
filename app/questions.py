@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from collections import Counter
 from datetime import date, datetime
 
@@ -26,7 +27,11 @@ from app import config, llm
 from app.models import Question, QuestionGroup, Signal
 
 HALF_LIFE_DAYS = 90
-DISTANCE_THRESHOLD = 0.30   # cosine distance; tuned on the first real run (see BUILD_LOG)
+# Tuned on the first real run (364 questions, see BUILD_LOG): in one narrow category all questions
+# sit close together (median cosine distance 0.17), so "average" linkage chained everything into one
+# group. "Complete" linkage at 0.12 gives tight, distinct groups (largest 16, 61 recurring).
+LINKAGE = "complete"
+DISTANCE_THRESHOLD = 0.12
 KEEP_KEY_SIMILARITY = 0.88
 TOP_N = 30
 
@@ -38,15 +43,28 @@ EXTRACT_SCHEMA = {
 EXTRACT_SYSTEM = (
     "You read posts and comments from Indian shoppers. For each item, write the person's real question or pain "
     "point about hair fall, hair loss, hair growth, thinning or the scalp as ONE short, plain-English question in "
-    "the shopper's voice (translate Hindi or Hinglish). Keep product types and ingredients they name (e.g. rosemary "
+    "the shopper's voice, ALWAYS in English (translate Hindi or Hinglish, e.g. 'hair fall ko kaise roke' -> 'How do I stop hair fall?'). Keep product types and ingredients they name (e.g. rosemary "
     "oil, redensyl, minoxidil, biotin) but drop brand names. If the item is not about those topics, or is only "
     "praise/spam, return an empty string. Never invent details that are not in the item."
 )
 
 
+_HINGLISH = re.compile(r"\b(?:ko|kaise|kya|hai|hain|mera|meri|nahi|karu|kare|baal|roke|lagane|chahiye|kab|aur)\b", re.I)
+
+
+def redo_non_english(db: Session) -> int:
+    """Questions the model left in Hinglish are deleted so the next extraction redoes them in English."""
+    bad = [q for q in db.scalars(select(Question).where(Question.text != "")) if _HINGLISH.search(q.text)]
+    for q in bad:
+        db.delete(q)
+    db.commit()
+    return len(bad)
+
+
 def extract_new(db: Session, batch: int | None = None) -> dict:
     # Smaller batches for a local model (slower, smaller context), bigger for Gemini (fewer calls).
     batch = batch or (12 if config.settings.llm_provider == "ollama" else 40)
+    redone = redo_non_english(db)
     todo = db.scalars(select(Signal).where(~Signal.id.in_(select(Question.signal_id))).order_by(Signal.id)).all()
     made = kept = 0
     for i in range(0, len(todo), batch):
@@ -65,7 +83,7 @@ def extract_new(db: Session, batch: int | None = None) -> dict:
             made += 1
             kept += bool(q)
         db.commit()
-    return {"extracted": made, "questions": kept}
+    return {"extracted": made, "questions": kept, "redone_non_english": redone}
 
 
 def embed_missing(db: Session) -> int:
@@ -97,7 +115,7 @@ def cluster(db: Session, today: date, run_id: int | None = None, label: bool = T
     if len(qs) < 2:
         return {"groups": 0}
     X = _unit(np.array([q.embedding for q in qs], dtype=float))
-    labels = AgglomerativeClustering(n_clusters=None, metric="cosine", linkage="average",
+    labels = AgglomerativeClustering(n_clusters=None, metric="cosine", linkage=LINKAGE,
                                      distance_threshold=DISTANCE_THRESHOLD).fit_predict(X)
     signals = {s.id: s for s in db.scalars(select(Signal).where(Signal.id.in_([q.signal_id for q in qs])))}
     old = {g.key: g for g in db.scalars(select(QuestionGroup))}
