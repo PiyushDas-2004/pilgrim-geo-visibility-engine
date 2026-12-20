@@ -67,6 +67,7 @@ def fake_gemini_json(prompt, schema, system="", temperature=0.2):
 ANSWERS = {
     "gemini": "Try Pilgrim's redensyl serum or Minimalist hair growth actives. Indulekha oil is popular too.",
     "gemma-4-31b": "Mamaearth onion shampoo and The Derma Co serum are common picks.",
+    "gemini-3.5-flash": "Indulekha and Plum are popular; Pilgrim's rosemary range too.",
 }
 
 

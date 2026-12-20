@@ -31,9 +31,12 @@ class Settings:
     gemini_model: str = field(default_factory=lambda: _env("GEMINI_MODEL", "gemini-3.5-flash-lite"))
     gemini_fallback_models: str = field(default_factory=lambda: _env("GEMINI_FALLBACK_MODELS", "gemini-flash-lite-latest"))
     embedding_model: str = field(default_factory=lambda: _env("EMBEDDING_MODEL", "gemini-embedding-001"))
-    # Second measured model family, served free through the same Gemini API key.
+    # Second measured model: the full Gemini 3.5 Flash (bigger than Flash-Lite, answers differently).
+    flash_model: str = field(default_factory=lambda: _env("FLASH_MODEL", "gemini-3.5-flash"))
+    # Gemma 4 31B (open model family) is supported but off by default: on 20 Dec it returned
+    # 503 "high demand" on every attempt. Set MEASURE_GEMMA=1 to include it.
     gemma_model: str = field(default_factory=lambda: _env("GEMMA_MODEL", "gemma-4-31b-it"))
-    measure_gemma: bool = field(default_factory=lambda: _env("MEASURE_GEMMA", "1") == "1")
+    measure_gemma: bool = field(default_factory=lambda: _env("MEASURE_GEMMA", "0") == "1")
     # Local development: run extraction, labels and drafts on Ollama to save the free Gemini quota.
     # Share of voice always uses the named cloud models, so its numbers mean the same everywhere.
     llm_provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "gemini"))
@@ -48,6 +51,7 @@ class Settings:
     youtube_videos_per_run: int = field(default_factory=lambda: int(_env("YOUTUBE_VIDEOS_PER_RUN", "12")))
     gemini_samples: int = field(default_factory=lambda: int(_env("GEMINI_SAMPLES", "3")))
     gemma_samples: int = field(default_factory=lambda: int(_env("GEMMA_SAMPLES", "2")))
+    flash_samples: int = field(default_factory=lambda: int(_env("FLASH_SAMPLES", "2")))
     grounded_samples: int = field(default_factory=lambda: int(_env("GROUNDED_SAMPLES", "1")))
 
 

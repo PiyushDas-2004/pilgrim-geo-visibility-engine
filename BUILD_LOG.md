@@ -26,7 +26,7 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
  │ group_and_rank   agglomerative clustering (cosine) → groups with stable ids;                │
  │                  score = Σ recency weights (half-life 90 d); Gemini names each group        │
  │ share_of_voice   24 fixed buyer questions × models × samples; brands found by code          │
- │                  models: Gemini (no web), Gemma 4 31B (no web), Gemini + Google results     │
+ │                  models: Gemini 3.5 Flash-Lite, Gemini 3.5 Flash, Flash-Lite + Google results│
  │ content_drafts   pick 3 opportunities → drafts → medical-claim check (code) → one rewrite   │
  │ export           output/questions.csv, output/share_of_voice.csv, output/content/*.md       │
  └───────────────────────────────────────────────┬────────────────────────────────────────────┘
@@ -41,8 +41,8 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
 | --- | --- | --- | --- |
 | Where questions come from | Serper (Google's index of Reddit and Quora threads) and the YouTube Data API | Reddit API; Reddit `.json`/`.rss`; Pushshift-style archives; scraping | Reddit's Responsible Builder Policy (Nov 2025) requires manual approval for new API apps, reportedly 2–4 weeks. Its public feeds answer 403 to scripts. Getting around that would break the brief's "official APIs only" rule, and archives aren't sanctioned by Reddit. Serper and YouTube are official APIs with free tiers, and every question still links to its thread. |
 | Google redirect links | Read the `Location` header of Google's redirect without following it | Drop those results | About half of Google's "discussions" results are `google.com/goto` links. The header gives the real thread URL without ever requesting the thread. |
-| Models measured | Gemini 3.5 Flash-Lite, Gemma 4 31B (an open model family, same free key), and **Gemini + Google results** | Groq (Llama), OpenRouter, Perplexity (paid), Gemini search grounding | Groq's sign-up failed for us. Gemini's own search grounding is paid-only on new keys. Feeding the top 6 Google results to Gemini and having it cite them is how AI search engines work, and it tells us exactly which sources get cited. |
-| Stability | 24 fixed questions; Gemini 3 samples, Gemma 2, grounded 1. A brand counts for a question when most samples name it. "Agreement" is reported. | One answer per question | Single answers are noise. Published practice (repeated-query audits) samples each prompt several times and reports uncertainty. |
+| Models measured | **Gemini 3.5 Flash-Lite** and **Gemini 3.5 Flash** (no web), and **Flash-Lite + Google results** (search-grounded). Gemma 4 31B is supported but off by default. | Groq (Llama), Gemma 4, OpenRouter, Perplexity (paid), Gemini search grounding | Groq's sign-up failed for us. Gemma 4 returned 503 "high demand" on every attempt on 20 Dec. The full Flash model answers differently from Flash-Lite (other brands, more detail). Gemini's own search grounding is paid-only on new keys, so feeding the top 6 Google results to Gemini and having it cite them is how AI search engines work, and it tells us exactly which sources get cited. |
+| Stability | 24 fixed questions; Flash-Lite 3 samples, Flash 2, grounded 1. A brand counts for a question when most samples name it. "Agreement" is reported. | One answer per question | Single answers are noise. Published practice (repeated-query audits) samples each prompt several times and reports uncertainty. |
 | Brand detection | Code, word-boundary aliases; case-sensitive for Minimalist, Plum and WOW; untracked brands listed separately | Asking the model "did you mention X?" | Deterministic and testable. "A minimalist routine" and "plum oil" don't count. |
 | Grouping | Gemini rewrites each post as one question; embeddings plus agglomerative clustering | Keywords or topic models; letting an LLM group everything | Groups by meaning, gives the same result for the same inputs, and stays cheap (embeddings are batched and cached). |
 | Stable groups | A new cluster keeps an old group's id when their centroids are at least 0.88 similar | New ids every week | Trends and links survive weekly runs. |
@@ -67,7 +67,7 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
 
 - **Reddit API:** the first plan assumed a Reddit app. Checked on 20 Dec 2026, Reddit requires approval for new apps and its public endpoints return 403. The plan switched to Serper and YouTube.
 - **Gemini search grounding:** Gemini 2.x is "no longer available to new users" and grounding on 3.x is paid, so the grounded model became "Google results via Serper, then Gemini".
-- **Groq:** sign-up failed, so the second model family became Gemma via the Gemini API.
+- **Groq:** sign-up failed. Gemma 4 via the Gemini API was tried next but was overloaded all day (503). The second model is the full Gemini 3.5 Flash, and Gemma stays switchable.
 - **Pilgrim product links:** the 30 ml serum page that third-party sites link to returns 404. The product list was rebuilt from the live hair-care collection.
 - **Local model speed:** Gemma 4 E4B on Ollama took 162 seconds per 12 posts, so production extraction uses Gemini and Ollama stays for local tests.
 - **First cloud run, 20 Dec:**
