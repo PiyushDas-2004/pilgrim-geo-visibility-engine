@@ -87,3 +87,7 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; }
   th, td { padding-left: 10px; padding-right: 10px; }
   .hide-sm { display: none; }
 }
+/* Share-of-voice table: let model names wrap so three models fit without sideways scrolling. */
+th { white-space: normal; }
+.bar { min-width: 40px; }
+@media (max-width: 1240px) { .hide-md { display: none; } }

@@ -165,7 +165,8 @@ def grounding_results(question: str, k: int = 6) -> list[dict]:
     data = search(question)
     res = []
     for o in (data.get("organic") or [])[:k]:
-        if o.get("link"):
-            res.append({"url": o["link"], "title": o.get("title", ""), "snippet": o.get("snippet", ""),
-                        "domain": urlsplit(o["link"]).netloc.lower().removeprefix("www.")})
+        link = resolve_google_redirect(o.get("link") or "")
+        if link:
+            res.append({"url": link, "title": o.get("title", ""), "snippet": o.get("snippet", ""),
+                        "domain": urlsplit(link).netloc.lower().removeprefix("www.")})
     return res

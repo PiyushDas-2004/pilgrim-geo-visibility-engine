@@ -24,7 +24,7 @@
       <div class="card-head"><h2>Share of voice, latest run</h2><a class="link small" href="/visibility">All answers</a></div>
       {% if v.models %}
       <div class="table-wrap"><table>
-        <thead><tr><th>Brand</th>{% for m in v.models %}<th>{{ MODEL_NAMES.get(m, m) }}</th>{% endfor %}<th class="hide-sm">Trend (Pilgrim's colour)</th></tr></thead>
+        <thead><tr><th>Brand</th>{% for m in v.models %}<th>{{ MODEL_NAMES.get(m, m) }}</th>{% endfor %}<th class="hide-sm hide-md">Trend</th></tr></thead>
         <tbody>
         {% for b in TRACKED %}
         <tr class="{{ 'us' if b == 'Pilgrim' }}"><td><b>{{ b }}</b></td>
@@ -32,7 +32,7 @@
           <td>{% if r %}<div class="num">{{ r.answers_mentioning }}/{{ r.total_questions }}</div>
             <div class="bar"><i style="width:{{ (100 * r.answers_mentioning / r.total_questions)|round }}%"></i></div>{% else %}—{% endif %}</td>
           {% endfor %}
-          <td class="hide-sm">{{ spark(v.series[(b, v.models[0])]) if v.models else '' }}</td></tr>
+          <td class="hide-sm hide-md">{{ spark(v.series[(b, v.models[0])]) if v.models else "" }}</td></tr>
         {% endfor %}
         </tbody></table></div>
       <p class="small muted" style="padding:10px 16px">Answers mentioning the brand out of the fixed buyer questions (majority of repeated samples).</p>
