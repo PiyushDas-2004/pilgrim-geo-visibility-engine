@@ -30,10 +30,19 @@ CLAIMS = [
 ]
 
 
+_NEGATED = re.compile(r"\b(?:not|no|never|cannot|can't|don't|doesn't|won't|isn't|without)\b[^.!?\n]{0,30}$", re.I)
+# Rules where "X does not guarantee/cure/stop..." is honest advice, not a claim.
+_NEGATABLE = {"treats or cures a condition", "promises regrowth", "promises to stop or prevent hair fall", "absolute promise",
+              "clinical or doctor claim", "timed result promise"}
+
+
 def check_claims(text: str) -> list[dict]:
     issues = []
+    text = text or ""
     for pat, why in CLAIMS:
-        for m in pat.finditer(text or ""):
+        for m in pat.finditer(text):
+            if why in _NEGATABLE and _NEGATED.search(text[max(0, m.start() - 60):m.start()]):
+                continue  # "price does not guarantee results", "no serum can cure hair loss"
             s = max(0, m.start() - 40)
             issues.append({"rule": why, "excerpt": text[s:m.end() + 40].replace("\n", " ")})
             break
@@ -138,5 +147,11 @@ def draft(db: Session, p: dict, run_id: int | None) -> ContentDraft:
 
 
 def write_drafts(db: Session, run_id: int | None, n: int = 3) -> dict:
-    made = [draft(db, p, run_id) for p in pick(db, n)]
-    return {"drafts": len(made), "blocked": sum(d.status == "blocked" for d in made)}
+    """Aim for n publishable drafts: a draft still blocked after its rewrite hands its slot to the
+    next candidate (at most n + 2 attempts), so the team never gets fewer drafts because of one."""
+    made = []
+    for p in pick(db, n + 2):
+        if sum(d.status == "draft" for d in made) >= n:
+            break
+        made.append(draft(db, p, run_id))
+    return {"drafts": sum(d.status == "draft" for d in made), "blocked": sum(d.status == "blocked" for d in made)}

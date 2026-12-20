@@ -155,7 +155,7 @@ def test_blocked_draft_is_never_exported(db, tmp_path, monkeypatch):
         return real(prompt, schema, **kw)
     monkeypatch.setattr(llm, "gemini_json", bad_drafts)
     out = content.write_drafts(db, run_id=1)
-    assert out["blocked"] == 3
+    assert out["drafts"] == 0 and out["blocked"] == 4   # every candidate tried, none publishable
     assert export.content_files(db, tmp_path / "content") == 0
 
 
@@ -219,3 +219,33 @@ def test_front_pages_are_not_discussions():
     assert not serper.is_discussion("https://www.reddit.com/r/IndianHaircare")
     assert not serper.is_discussion("https://drhairindia.quora.com")
     assert serper.is_discussion("https://www.quora.com/What-do-I-do-to-prevent-severe-hairfall")
+
+
+def test_negated_claims_are_honest_advice_not_claims():
+    assert content.check_claims("Price does not automatically guarantee superior results.") == []
+    assert content.check_claims("No serum can cure genetic hair loss; see a dermatologist.") == []
+    assert content.check_claims("This serum is guaranteed to work.")          # still blocked
+    assert content.check_claims("Our oil cures hair fall")                     # still blocked
+
+
+def test_a_blocked_draft_hands_its_slot_to_the_next_question(db, tmp_path, monkeypatch):
+    _seed(db)
+    questions.extract_new(db); questions.embed_missing(db)
+    questions.cluster(db, date(2026, 12, 20), run_id=1)
+    from app import llm
+    real = llm.gemini_json
+    calls = {"n": 0}
+
+    def first_one_bad(prompt, schema, **kw):
+        if "Write a" in prompt:
+            calls["n"] += 1
+            if calls["n"] <= 2:   # the first pick and its rewrite both break the rules
+                return {"title": "Cure it", "slug": "cure", "body_markdown": "This cures hair fall."}
+        if "Pick the" in prompt:
+            keys = [l.split("=", 1)[1].split(" |")[0] for l in prompt.split("\n") if l.startswith("key=")]
+            return [{"key": k, "kind": "faq", "product": "Spanish Rosemary & Biotin anti-hairfall shampoo", "why": "x"} for k in keys[:4]]
+        return real(prompt, schema, **kw)
+    monkeypatch.setattr(llm, "gemini_json", first_one_bad)
+    out = content.write_drafts(db, run_id=7)
+    assert out == {"drafts": 3, "blocked": 1}
+    assert export.content_files(db, tmp_path / "c") == 3

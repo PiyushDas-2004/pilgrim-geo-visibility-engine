@@ -44,9 +44,10 @@ def content_files(db: Session, folder: Path | None = None, n: int = 3) -> int:
     """The latest publishable draft per group, best 3 (blocked drafts are never exported)."""
     folder = folder or OUT / "content"
     folder.mkdir(parents=True, exist_ok=True)
-    latest_ids = select(func.max(ContentDraft.id)).where(ContentDraft.status == "draft").group_by(ContentDraft.group_key)
-    drafts = db.scalars(select(ContentDraft).where(ContentDraft.id.in_(latest_ids))
-                        .order_by(ContentDraft.id.desc()).limit(n)).all()
+    # The latest content run's publishable drafts (older runs' drafts stay in the database and dashboard).
+    last_run = db.scalar(select(func.max(ContentDraft.run_id)).where(ContentDraft.status == "draft"))
+    drafts = db.scalars(select(ContentDraft).where(ContentDraft.status == "draft", ContentDraft.run_id == last_run)
+                        .order_by(ContentDraft.id).limit(n)).all()
     for old in folder.glob("*.md"):
         old.unlink()
     for i, d in enumerate(drafts, 1):
