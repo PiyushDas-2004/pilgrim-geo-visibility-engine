@@ -280,3 +280,18 @@ def test_draft_markdown_cannot_inject_html_or_script():
                             '[bad](javascript:alert(3)) [good](https://www.reddit.com/r/a/comments/1)'))
     assert "<script>" not in out and "<img" not in out and "javascript:" not in out
     assert "<h2>Hi</h2>" in out and 'href="https://www.reddit.com/r/a/comments/1"' in out
+
+
+def test_duplicate_groups_merge_into_the_bigger_one(db, monkeypatch):
+    _seed(db)
+    questions.extract_new(db); questions.embed_missing(db)
+    questions.cluster(db, date(2026, 12, 20), run_id=1)
+    before = {g.key: g.mentions for g in db.query(QuestionGroup).filter(QuestionGroup.rank.isnot(None))}
+    assert len(before) == 4
+    monkeypatch.setenv("MERGE_FIRST_TWO", "1")
+    questions.cluster(db, date(2026, 12, 20), run_id=2, relabel_all=True)
+    after = db.query(QuestionGroup).filter(QuestionGroup.rank.isnot(None)).all()
+    assert len(after) == 3 and max(g.mentions for g in after) == 6
+    assert {g.key for g in after} <= set(before)            # the survivor keeps an existing key
+    from app.models import Question
+    assert len({q.group_key for q in db.query(Question).all()}) == 3   # members re-pointed

@@ -166,6 +166,7 @@ def cluster(db: Session, today: date, run_id: int | None = None, label: bool = T
 
     if label:
         _label(rows[:TOP_N + 10], {} if relabel_all else old)
+        rows = merge_duplicates(rows)
 
     # Write: upsert groups, re-point questions, clear ranks of groups that vanished.
     for g in old.values():
@@ -183,6 +184,57 @@ def cluster(db: Session, today: date, run_id: int | None = None, label: bool = T
             m.group_key = r["key"]
     db.commit()
     return {"groups": len(rows), "recurring": sum(1 for r in rows if r["mentions"] >= 2)}
+
+
+MERGE_SCHEMA = {
+    "type": "object",
+    "properties": {"same": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}},
+    "required": ["same"],
+}
+
+
+def merge_duplicates(rows: list[dict], top: int = TOP_N + 10) -> list[dict]:
+    """In one narrow category, embedding distances can't separate "how do I dilute rosemary oil" from
+    "do I need to mix rosemary oil with anything": both read as close as genuinely different questions.
+    So Gemini looks once at the top labels and names sets one FAQ answer would cover. Each set merges
+    into its biggest group (which keeps its key, so trends survive); the rest are re-ranked."""
+    head = rows[:top]
+    if len(head) < 2:
+        return rows
+    listing = "\n".join(f"{r['key']}: {r.get('label') or r['central']}" for r in head)
+    try:
+        out = llm.gemini_json(
+            "These are question groups from shoppers. List the sets of groups that ask the SAME thing, i.e. "
+            "a single FAQ answer would fully answer all of them. Be strict: different products, ingredients, "
+            "problems or angles (e.g. side effects vs. which brand to buy) are NOT the same. Only list sets of 2 "
+            "or more; return an empty list if none.\n\n" + listing, MERGE_SCHEMA, temperature=0.0)
+    except llm.LLMError:
+        return rows
+    by_key = {r["key"]: r for r in rows}
+    gone: set[str] = set()
+    for same in (out.get("same") or []) if isinstance(out, dict) else []:
+        group = [by_key[k] for k in dict.fromkeys(same) if k in by_key and k not in gone]
+        if len(group) < 2:
+            continue
+        group.sort(key=lambda r: (-r["mentions"], r["key"]))
+        keep = group[0]
+        for r in group[1:]:
+            n0, n1 = keep["mentions"], r["mentions"]
+            keep["centroid"] = (keep["centroid"] * n0 + r["centroid"] * n1) / (n0 + n1)
+            keep["centroid"] = keep["centroid"] / (np.linalg.norm(keep["centroid"]) or 1)
+            keep["members"] += r["members"]
+            keep["mentions"] += n1
+            keep["latest"] = max(keep["latest"], r["latest"])
+            keep["score"] += r["score"]
+            keep["urls"] = list(dict.fromkeys(keep["urls"] + r["urls"]))[:5]
+            keep["sources"] = dict(Counter(keep["sources"]) + Counter(r["sources"]))
+            keep["examples"] = (keep["examples"] + r["examples"])[:8]
+            gone.add(r["key"])
+    rows = [r for r in rows if r["key"] not in gone]
+    rows.sort(key=lambda r: (r["mentions"] < 2, -r["score"], -r["mentions"]))
+    for rank, r in enumerate(rows, 1):
+        r["rank"] = rank
+    return rows
 
 
 LABEL_SCHEMA = {

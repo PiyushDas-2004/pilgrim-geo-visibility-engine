@@ -50,6 +50,9 @@ def fake_gemini_json(prompt, schema, system="", temperature=0.2):
                 k = topic_of(line)
                 out.append({"i": i, "question": TOPICS.get(k, "")})
         return out
+    if "ask the SAME thing" in prompt:  # duplicate-merge step: merge the two shampoo-ish groups if both exist
+        keys = [l.split(":", 1)[0] for l in prompt.split("\n") if l.startswith("g") and ":" in l]
+        return {"same": [keys[:2]]} if os.environ.get("MERGE_FIRST_TWO") else {"same": []}
     if "best represents" in prompt:  # group labels
         keys = [l.split("=", 1)[1] for l in prompt.split("\n") if l.startswith("key=")]
         return [{"key": k, "question": "Canonical question " + k} for k in keys]
