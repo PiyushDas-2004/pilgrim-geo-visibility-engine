@@ -263,3 +263,12 @@ def test_brand_safety_rules_for_drafts():
     assert content.check_claims(fixed) == []
     ok = "Use a gentle shampoo.\n\n## Sources from the community\n- [Parachute shampoo good or bad?](https://y)"
     assert content.check_claims(ok) == []   # brands in the source list are fine
+
+
+def test_tidy_keeps_h3_and_drops_invented_links():
+    url = "https://discoverpilgrim.com/products/spanish-rosemary-biotin-anti-hairfall-shampoo"
+    src = "https://www.youtube.com/watch?v=VQ8&lc=abc"
+    md = "Intro text. ### Do they work? Yes. See [real](" + src + ") and [fake](https://www.youtube.com/watch?v=abc)."
+    out = content.tidy(md, url, [src])
+    assert "\n\n### Do they work?" in out and "#\n" not in out
+    assert "[real](" + src + ")" in out and "[fake]" not in out and "fake" in out

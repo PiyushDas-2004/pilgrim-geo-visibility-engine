@@ -93,15 +93,20 @@ DRAFT_RULES = """Rules for the draft:
 - 450-700 words. Markdown only."""
 
 
-def tidy(md: str, product_url: str) -> str:
+def tidy(md: str, product_url: str, allowed: list[str] | None = None) -> str:
     """Models sometimes return the whole draft on one line, or mangle the product URL. Put headings and
     list items back on their own lines, and point every Pilgrim link at the verified product page."""
     md = html.unescape(md or "").replace("\r\n", "\n")
-    md = re.sub(r"[ \t]*(?<!\n)(#{2,4} )", r"\n\n\1", md)          # inline headings -> own line
+    md = re.sub(r"[ \t]*(?<![\n#])(#{2,4} )", r"\n\n\1", md)       # inline headings -> own line (not inside ###)
     md = re.sub(r"(#{2,4} [^\n]*?\?)\s+(?=[A-Z])", r"\1\n\n", md)  # heading question -> paragraph break
     md = re.sub(r"[ \t]+(- \[)", r"\n\1", md)                       # inline list items -> own line
     md = re.sub(r"https?://(?:www\.)?discoverpilgrim\.com/[^\s)\]]*",
                 lambda m: m.group(0) if m.group(0).rstrip("/.") in PILGRIM_PAGES.values() else product_url, md)
+    if allowed is not None:
+        # A link the model wrote itself (not one of the source threads or the product page) is dropped,
+        # keeping its text: models sometimes build plausible but wrong URLs.
+        ok = set(allowed) | {product_url} | set(PILGRIM_PAGES.values())
+        md = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", lambda m: m.group(0) if m.group(2) in ok else m.group(1), md)
     return re.sub(r"\n{3,}", "\n\n", md).strip()
 
 
@@ -161,13 +166,13 @@ def draft(db: Session, p: dict, run_id: int | None) -> ContentDraft:
               f"How people actually ask it:\n{phrasings}\n\nThread links to cite (use these markdown links as given):\n" + "\n".join(link_lines) +
               f"\n\nPilgrim product that fits: {p['product']} ({PILGRIM_PAGES[p['product']]})\n\n{DRAFT_RULES}")
     out = llm.gemini_json(prompt, DRAFT_SCHEMA, temperature=0.6)
-    body = tidy(out["body_markdown"], PILGRIM_PAGES[p["product"]])
+    body = tidy(out["body_markdown"], PILGRIM_PAGES[p["product"]], links)
     issues = check_claims(body + "\n" + out["title"])
     if issues:  # one rewrite with the exact reasons
         fix = "\n".join(f"- {i['rule']}: \"{i['excerpt']}\"" for i in issues)
         out = llm.gemini_json(prompt + f"\n\nYour previous draft broke these rules; rewrite it without them:\n{fix}\n\nPrevious draft:\n{body}",
                               DRAFT_SCHEMA, temperature=0.4)
-        body = tidy(out["body_markdown"], PILGRIM_PAGES[p["product"]])
+        body = tidy(out["body_markdown"], PILGRIM_PAGES[p["product"]], links)
         issues = check_claims(body + "\n" + out["title"])
     slug = re.sub(r"[^a-z0-9]+", "-", (out.get("slug") or out["title"]).lower()).strip("-")[:80] or g.key
     d = ContentDraft(group_key=g.key, kind=p["kind"], title=out["title"].strip(), slug=slug, body=body.strip(),
