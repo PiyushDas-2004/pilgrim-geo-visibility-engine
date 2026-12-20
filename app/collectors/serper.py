@@ -44,6 +44,14 @@ def canonical(url: str) -> str:
     return urlunsplit(("https", host, path, "", ""))
 
 
+FORUMS = ("reddit.com", "quora.com", "mouthshut.com", "indusladies.com", "babycenter.in", "team-bhp.com")
+
+
+def is_discussion(url: str) -> bool:
+    host = urlsplit(url).netloc.lower()
+    return any(host == f or host.endswith("." + f) for f in FORUMS)
+
+
 def source_of(url: str) -> str:
     host = urlsplit(url).netloc.lower()
     if "reddit.com" in host:
@@ -80,13 +88,13 @@ def parse_date(value: str | None, today: datetime) -> datetime | None:
     return None
 
 
-def search(query: str, *, num: int = 20, recent: bool = True) -> dict:
+def search(query: str) -> dict:
+    """10 results (the free plan's maximum per query). No date filter on purpose: Google's
+    "past year" filter strips the post dates we need for recency; ranking weights recency instead."""
     key = config.settings.serper_api_key
     if not key:
         raise SerperError("SERPER_API_KEY is not set")
-    body = {"q": query, "gl": "in", "hl": "en", "num": num}
-    if recent:
-        body["tbs"] = "qdr:y"  # past year
+    body = {"q": query, "gl": "in", "hl": "en"}
     try:
         r = httpx.post(URL, json=body, headers={"X-API-KEY": key}, timeout=30)
     except httpx.HTTPError as e:
@@ -96,7 +104,7 @@ def search(query: str, *, num: int = 20, recent: bool = True) -> dict:
     if r.status_code == 429:
         raise SerperError("Serper rate limit or credits exhausted")
     if r.status_code != 200:
-        raise SerperError(f"Serper HTTP {r.status_code}")
+        raise SerperError(f"Serper HTTP {r.status_code}: {r.text[:120]}")
     return r.json()
 
 
@@ -105,7 +113,9 @@ def collect(query: str, today: datetime) -> list[Found]:
     out: list[Found] = []
     for o in data.get("organic", []) or []:
         link = o.get("link") or ""
-        if not link:
+        # Keep only real discussion threads people wrote: articles and shop pages are not signals,
+        # and google.com/goto links are encrypted redirects we can't turn into a stable thread link.
+        if not link or not is_discussion(link):
             continue
         url = canonical(link)
         out.append(Found(source=source_of(url), external_id=url, url=url, title=o.get("title", "").strip(),
@@ -124,7 +134,7 @@ def collect(query: str, today: datetime) -> list[Found]:
 
 def grounding_results(question: str, k: int = 6) -> list[dict]:
     """Top web results a search-grounded assistant would read for a buyer question."""
-    data = search(question, num=10, recent=False)
+    data = search(question)
     res = []
     for o in (data.get("organic") or [])[:k]:
         if o.get("link"):

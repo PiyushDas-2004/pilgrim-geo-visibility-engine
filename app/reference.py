@@ -100,13 +100,13 @@ SIGNAL_QUERIES: list[str] = [
     'site:reddit.com/r/AskIndia hair fall',
     'site:quora.com hair fall India',
     'site:quora.com hair growth serum India',
-    "best shampoo for hair fall india",
-    "hair growth serum india",
-    "rosemary oil for hair growth",
-    "redensyl vs minoxidil",
-    "hair fall in women causes and treatment",
-    "biotin for hair fall",
-    "hair fall after covid or fever",
+    'site:quora.com rosemary oil hair India',
+    'site:quora.com shampoo for hair fall India',
+    'site:reddit.com/r/IndianSkincareAddicts shampoo hairfall',
+    'site:reddit.com/r/IndianSkincareAddicts hair oil',
+    'site:reddit.com/r/IndianSkincareAddicts biotin',
+    'site:reddit.com/r/HaircareScience minoxidil',
+    'site:reddit.com/r/HaircareScience rosemary',
 ]
 
 YOUTUBE_QUERIES: list[str] = [
