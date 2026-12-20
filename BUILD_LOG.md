@@ -62,6 +62,16 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
 - **Thinking models:** Gemma's reasoning comes back marked as "thought" and is dropped, so it can't add a brand mention.
 - **Free-plan limits:** Serper free allows 10 results a query (so 2 pages for thread searches), and Google's "past year" filter strips post dates, so it isn't used.
 - **Ollama's 4k context** silently cut long batches, so local runs ask for 16k and use smaller batches.
+- **Someone finds out when a run degrades.** A partial run still commits what it has, then the Action's last step turns the job red, so GitHub notifies the repo owner. The Runs page shows which step failed and why (tested with invalid Serper and YouTube keys: "Serper rejected the API key", "YouTube rejected the API key").
+- **Overlapping runs:**
+  - The workflow's `concurrency` group queues a second scheduled run.
+  - If a manual run collides with the schedule, posts are inserted row by row in savepoints, so a duplicate never discards the new posts beside it (`tests/test_resilience.py`).
+  - Three stores of the same 40 posts at once leave exactly 40.
+- **Recovery and idempotency:**
+  - A crashed run is closed as "interrupted" by the next run.
+  - An empty database renders every page.
+  - Exporting twice gives byte-identical files.
+- **Retries:** a 503 is retried, a retired model (404) falls back to the next one, a bad key (400) stops at once without hammering, and an embeddings 429 waits it out, then fails clearly (`tests/test_llm_retries.py`). 40 automated tests in total.
 
 ## 5. What didn't work, and where I corrected the AI
 
