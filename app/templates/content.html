@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Content drafts{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Content drafts</h1>
+  <p class="sub">Written for the top questions where Pilgrim is rarely in AI answers. Every draft is checked for medical claims; blocked drafts are never exported.</p></div></div>
+<section class="card">
+  {% if drafts %}<ul class="list">{% for d in drafts %}
+    <li><span class="tag">{{ d.kind }}</span><span class="grow"><a href="/content/{{ d.id }}"><b>{{ d.title }}</b></a>
+      <div class="meta">Answers: {{ labels.get(d.group_key, d.group_key) }} · {{ d.created_at.strftime('%d %b %Y') }}</div></span>
+      <span class="dot {{ d.status }}">{{ 'ready for review' if d.status == 'draft' else 'blocked: ' ~ (d.checks|length) ~ ' issue(s)' }}</span></li>
+  {% endfor %}</ul>
+  {% else %}<div class="empty">No drafts yet.</div>{% endif %}
+</section>
+{% endblock %}

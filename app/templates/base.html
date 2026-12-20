@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Pilgrim AI visibility</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/app.css?v=1">
+</head>
+<body>
+{% set p = request.url.path %}
+<div class="shell">
+  <aside class="side">
+    <a class="logo" href="/"><i>P</i><span>Pilgrim<small>AI visibility · hair fall</small></span></a>
+    <nav class="nav">
+      <a href="/" class="{{ 'on' if p == '/' }}">Overview</a>
+      <a href="/visibility" class="{{ 'on' if p.startswith('/visibility') }}">Share of voice</a>
+      <a href="/questions" class="{{ 'on' if p.startswith('/questions') }}">Questions</a>
+      <a href="/content" class="{{ 'on' if p.startswith('/content') }}">Content drafts</a>
+      <a href="/runs" class="{{ 'on' if p.startswith('/runs') }}">Runs</a>
+      <a href="/method" class="{{ 'on' if p.startswith('/method') }}">Method</a>
+    </nav>
+    <div class="side-foot">Runs every Monday 09:00 IST by itself.<br>Data: Reddit, Quora &amp; forums via Google, YouTube.</div>
+  </aside>
+  <main class="page">{% block content %}{% endblock %}</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Runs{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Runs</h1>
+  <p class="sub">A GitHub Actions schedule starts a run every Monday at 09:00 IST. Each step is recorded; if one source fails, the rest still run.</p></div></div>
+<section class="card">
+  {% if runs %}<div class="table-wrap"><table>
+    <thead><tr><th>Run</th><th>Date</th><th>Trigger</th><th>Status</th><th>Steps</th></tr></thead>
+    <tbody>{% for r in runs %}<tr><td class="num">#{{ r.id }}</td><td class="nowrap">{{ r.started_at.strftime('%d %b %Y, %H:%M') }} UTC</td>
+      <td>{{ r.trigger }}</td><td><span class="dot {{ r.status }}">{{ r.status }}</span></td>
+      <td>{% for name, s in (r.steps or {}).items() %}<details><summary><span class="dot {{ s.status }}">{{ name }}</span></summary>
+        <div class="answer">{{ s.detail }}</div></details>{% endfor %}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty">No runs yet.</div>{% endif %}
+</section>
+{% endblock %}

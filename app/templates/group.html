@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ g.label }}{% endblock %}
+{% block content %}
+<div class="head"><div><p class="small muted"><a class="link" href="/questions">Questions</a> · {{ g.key }}</p>
+  <h1>{{ g.label }}</h1>
+  <p class="sub">Rank #{{ g.rank or '—' }} · {{ g.mentions }} mention{{ 's' if g.mentions != 1 }} · latest {{ g.latest_date.strftime('%d %b %Y') if g.latest_date else '—' }} · score {{ '%.2f'|format(g.score) }}</p></div></div>
+<section class="card">
+  <div class="card-head"><h2>How people asked it</h2></div>
+  <ul class="list">{% for q, s in members %}
+    <li><span class="tag">{{ s.source }}</span><span class="grow">{{ q.text }}
+      <div class="meta">{{ s.community }} · {{ s.posted_at.strftime('%d %b %Y') if s.posted_at else 'date not shown' }} ·
+        <a class="link" href="{{ s.url }}" target="_blank" rel="noopener">source</a></div>
+      <details><summary>Original text</summary><div class="answer">{{ s.title }}{% if s.text %}
+{{ s.text }}{% endif %}</div></details></span></li>
+  {% endfor %}</ul>
+</section>
+{% endblock %}

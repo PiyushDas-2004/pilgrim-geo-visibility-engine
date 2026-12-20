@@ -1,0 +1,159 @@
+import csv
+from datetime import date, datetime, timedelta
+
+from app import content, export, pipeline, questions, sov
+from app.collectors import serper, youtube
+from app.models import ContentDraft, QuestionGroup, Signal, SovAnswer, SovResult
+from app.reference import BUYER_QUESTIONS, brands_in, other_brands_in
+from tests.conftest import found
+
+
+# ------------------------------------------------------------ brands ---
+def test_brand_aliases_and_false_friends():
+    assert brands_in("Mama Earth onion oil and the Derma Co serum") == ["Mamaearth", "The Derma Co"]
+    assert brands_in("Minimalist's 18% serum, WOW Skin Science, Plum goodness") == ["Minimalist", "Plum", "WOW Skin Science"]
+    # Ordinary words are not brands.
+    assert brands_in("a minimalist routine, plum oil and wow what a result") == []
+    assert other_brands_in("Indulekha bringha and Traya") == ["Indulekha", "Traya"]
+
+
+def test_no_buyer_question_names_a_tracked_brand():
+    for _, q in BUYER_QUESTIONS:
+        assert brands_in(q) == [], q
+
+
+# ------------------------------------------------------- collectors ---
+def test_serper_parsing_and_canonical_urls():
+    assert serper.canonical("https://old.reddit.com/r/X/comments/1/t/?utm=1#c") == "https://www.reddit.com/r/X/comments/1/t"
+    today = datetime(2026, 12, 20)
+    assert serper.parse_date("3 days ago", today) == today - timedelta(days=3)
+    assert serper.parse_date("Mar 5, 2025", today) == datetime(2025, 3, 5)
+    assert serper.community_of("https://www.reddit.com/r/HaircareScience/comments/x") == "r/HaircareScience"
+
+
+def test_youtube_keeps_questions_not_praise():
+    assert youtube.looks_like_signal("Which serum should I use for hair fall after delivery?")
+    assert not youtube.looks_like_signal("Nice video sister, love from Kerala")
+
+
+# ------------------------------------------------- no duplicates ---
+def test_second_run_adds_only_new_signals(db):
+    a = [found("reddit", "https://www.reddit.com/r/a/comments/1", "rosemary oil for growth?")]
+    assert pipeline.store(db, a, 1) == 1
+    b = a + [found("reddit", "https://www.reddit.com/r/a/comments/2", "redensyl vs minoxidil?")]
+    assert pipeline.store(db, b, 2) == 1
+    assert db.query(Signal).count() == 2
+
+
+def _seed(db, n_per_topic=3):
+    items = []
+    for k, title in [("rosemary", "rosemary oil worked?"), ("redensyl", "redensyl or minoxidil"),
+                     ("shampoo", "shampoo for hard water fall"), ("postpartum", "postpartum shedding help")]:
+        for i in range(n_per_topic):
+            items.append(found("reddit", f"https://www.reddit.com/r/a/comments/{k}{i}", f"{title} {i}", days_ago=3 + i * 10))
+    pipeline.store(db, items, 1)
+
+
+# ------------------------------------------------------- grouping ---
+def test_groups_are_distinct_ranked_and_keep_their_keys(db):
+    _seed(db)
+    questions.extract_new(db)
+    questions.embed_missing(db)
+    questions.cluster(db, date(2026, 12, 20), run_id=1)
+    groups = db.query(QuestionGroup).filter(QuestionGroup.rank.isnot(None)).order_by(QuestionGroup.rank).all()
+    assert len(groups) == 4 and all(g.mentions == 3 for g in groups)
+    first_keys = {g.label: g.key for g in groups}
+    # A week later two new posts arrive: same topics keep the same group ids.
+    pipeline.store(db, [found("reddit", "https://www.reddit.com/r/a/comments/new1", "rosemary again", days_ago=1)], 2)
+    questions.extract_new(db)
+    questions.embed_missing(db)
+    questions.cluster(db, date(2026, 12, 27), run_id=2)
+    after = db.query(QuestionGroup).filter(QuestionGroup.rank.isnot(None)).all()
+    assert {g.key for g in after} == set(first_keys.values())
+    top = min(after, key=lambda g: g.rank)
+    assert top.mentions == 4  # the topic that grew moved to the top
+
+
+def test_recency_weight_halves_every_90_days():
+    today = date(2026, 12, 20)
+    assert questions.recency_weight(today, today) == 1.0
+    assert abs(questions.recency_weight(today - timedelta(days=90), today) - 0.5) < 1e-9
+
+
+# ------------------------------------------------- share of voice ---
+def test_sov_majority_and_rerun_replaces_same_day(db):
+    from app.models import Run
+    r = Run(run_date=date(2026, 12, 21)); db.add(r); db.commit()
+    qs = BUYER_QUESTIONS[:4]
+    sov.measure(db, r.id, r.run_date, models=["gemini", "llama-3.3-70b", "gemini+search"], questions=qs)
+    res = {(x.model, x.brand): x for x in db.query(SovResult).all()}
+    assert res[("gemini", "Pilgrim")].answers_mentioning == 4 and res[("gemini", "Pilgrim")].total_questions == 4
+    assert res[("llama-3.3-70b", "Pilgrim")].answers_mentioning == 0
+    assert res[("llama-3.3-70b", "Mamaearth")].agreement == 1.0
+    assert ("gemini+search", "Plum") in res
+    sov.measure(db, r.id, r.run_date, models=["gemini"], questions=qs)  # same day again
+    assert db.query(SovResult).filter_by(model="gemini", brand="Pilgrim").count() == 1
+    assert db.query(SovAnswer).filter_by(model="gemini").count() == 4 * 3  # replaced, not doubled
+    assert sov.citation_domains(db, r.run_date)[0] == ("nykaa.com", 4) or sov.citation_domains(db, r.run_date)[0][1] == 4
+
+
+def test_sov_counts_errors_without_counting_the_question(db, monkeypatch):
+    from app import llm
+    from app.models import Run
+    r = Run(run_date=date(2026, 12, 22)); db.add(r); db.commit()
+
+    def flaky(model, q):
+        if "shampoo" in q.lower():
+            raise llm.LLMError("quota")
+        return "Pilgrim serum", []
+    monkeypatch.setattr(sov, "ask", flaky)
+    out = sov.measure(db, r.id, r.run_date, models=["gemini"], questions=BUYER_QUESTIONS[:2])
+    assert out["errors"] == 3
+    row = db.query(SovResult).filter_by(model="gemini", brand="Pilgrim").one()
+    assert row.total_questions == 1 and row.answers_mentioning == 1
+
+
+# --------------------------------------------------------- content ---
+def test_claim_check_blocks_medical_claims_only():
+    bad = ["This serum cures hair fall.", "It regrows hair in 4 weeks.", "Stops hair fall for good",
+           "Clinically proven formula", "100% results guaranteed", "Blocks DHT blocking pathways for alopecia"]
+    for t in bad:
+        assert content.check_claims(t), t
+    ok = "Many people use rosemary oil as part of a gentle scalp routine; it may help reduce breakage."
+    assert content.check_claims(ok) == []
+
+
+def test_drafts_and_exports(db, tmp_path):
+    _seed(db)
+    questions.extract_new(db)
+    questions.embed_missing(db)
+    questions.cluster(db, date(2026, 12, 20), run_id=1)
+    out = content.write_drafts(db, run_id=1)
+    assert out == {"drafts": 3, "blocked": 0}
+    assert db.query(ContentDraft).count() == 3
+    n = export.questions_csv(db, tmp_path / "questions.csv")
+    rows = list(csv.reader(open(tmp_path / "questions.csv", encoding="utf-8")))
+    assert rows[0] == ["group_id", "question", "mentions", "latest_date", "example_urls"] and len(rows) == n + 1
+    export.sov_csv(db, tmp_path / "share_of_voice.csv")
+    assert list(csv.reader(open(tmp_path / "share_of_voice.csv", encoding="utf-8")))[0] == \
+        ["run_date", "model", "brand", "answers_mentioning", "total_questions"]
+    assert export.content_files(db, tmp_path / "content") == 3
+    assert len(list((tmp_path / "content").glob("*.md"))) == 3
+
+
+def test_blocked_draft_is_never_exported(db, tmp_path, monkeypatch):
+    _seed(db)
+    questions.extract_new(db)
+    questions.embed_missing(db)
+    questions.cluster(db, date(2026, 12, 20), run_id=1)
+    from app import llm
+    real = llm.gemini_json
+
+    def bad_drafts(prompt, schema, **kw):
+        if "Write a" in prompt:
+            return {"title": "Cure hair fall", "slug": "cure", "body_markdown": "This oil cures hair fall and regrows hair."}
+        return real(prompt, schema, **kw)
+    monkeypatch.setattr(llm, "gemini_json", bad_drafts)
+    out = content.write_drafts(db, run_id=1)
+    assert out["blocked"] == 3
+    assert export.content_files(db, tmp_path / "content") == 0

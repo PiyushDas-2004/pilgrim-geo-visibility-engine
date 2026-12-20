@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Share of voice{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Share of voice in AI answers</h1>
+  <p class="sub">{{ questions|length }} fixed buyer questions, asked repeatedly to each model. Brands are detected by code, not by the AI. <a class="link" href="/method">Method</a></p></div></div>
+
+{% if v.dates %}
+<section class="card">
+  <div class="card-head"><h2>Over time</h2><span class="small muted">{{ v.dates|length }} run{{ 's' if v.dates|length != 1 }}</span></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Brand</th>{% for m in v.models %}<th>{{ MODEL_NAMES.get(m, m) }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for b in TRACKED %}<tr class="{{ 'us' if b == 'Pilgrim' }}"><td><b>{{ b }}</b></td>
+      {% for m in v.models %}{% set r = v.table[b][m] if m in v.table[b] else none %}
+      <td>{% if r %}<span class="num">{{ r.answers_mentioning }}/{{ r.total_questions }}</span>
+        <span class="small muted"> · {{ (100 * r.sample_rate)|round|int }}% of samples · agreement {{ (100 * r.agreement)|round|int }}%</span>
+        {{ spark(v.series[(b, m)]) }}{% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="padding:10px 16px">"Agreement" is the share of questions where every repeated sample agreed on whether the brand was named: higher means a more stable number.</p>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Every answer, {{ v.latest.strftime('%d %b %Y') }}</h2></div>
+  <ul class="list">{% for qid, q in questions %}{% set ans = by_q.get(qid, []) %}
+    <li><span class="tag num">{{ qid }}</span><span class="grow"><b>{{ q }}</b>
+      {% for a in ans %}<details><summary>{{ MODEL_NAMES.get(a.model, a.model) }} · sample {{ a.sample }} ·
+        {% if a.error %}<span class="dot failed">error</span>{% else %}{{ (a.brands or ['no tracked brand'])|join(', ') }}{% if a.other_brands %} · also: {{ a.other_brands|join(', ') }}{% endif %}{% endif %}</summary>
+        <div class="answer">{{ a.error or a.answer }}</div>
+        {% if a.citations %}<div class="small muted" style="margin-top:4px">Cited: {% for c in a.citations %}<a class="link" href="{{ c.url }}" target="_blank" rel="noopener">{{ c.domain }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+      </details>{% endfor %}</span></li>{% endfor %}</ul>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Sources cited by the search-grounded model</h2></div>
+  {% if cites %}<ul class="list">{% for d, n in cites %}<li><span class="grow">{{ d }}</span><span class="num muted">{{ n }}</span></li>{% endfor %}</ul>
+  {% else %}<div class="empty">No citations in this run.</div>{% endif %}
+</section>
+{% else %}
+<section class="card"><div class="empty">No measurement yet.</div></section>
+{% endif %}
+{% endblock %}

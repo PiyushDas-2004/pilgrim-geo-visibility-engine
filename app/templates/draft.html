@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block content %}
+<div class="head"><div><p class="small muted"><a class="link" href="/content">Content drafts</a> · {{ d.kind }}</p>
+  <h1>{{ d.title }}</h1>
+  <p class="sub">Answers{% if g %} <a class="link" href="/questions/{{ g.key }}">{{ g.label }}</a> ({{ g.mentions }} mentions){% endif %} · <span class="dot {{ d.status }}">{{ 'passes the claim check' if d.status == 'draft' else 'blocked' }}</span></p></div></div>
+{% if d.checks %}<div class="banner warn"><b>Blocked by the claim check:</b>
+  {% for c in d.checks %}<div>{{ c.rule }}: "{{ c.excerpt }}"</div>{% endfor %}</div>{% endif %}
+<section class="card"><div class="card-body prose">{{ d.body|md }}</div></section>
+{% endblock %}

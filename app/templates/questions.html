@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Questions{% endblock %}
+{% block content %}
+<div class="head"><div><h1>What people ask about hair fall</h1>
+  <p class="sub">Grouped by meaning, ranked by how often and how recently they come up (recency half-life 90 days). Recurring groups first.</p></div></div>
+<section class="card">
+  {% if groups %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Question</th><th class="right">Mentions</th><th>Latest</th><th class="hide-sm">Where</th><th class="hide-sm">Example</th></tr></thead>
+    <tbody>{% for g in groups %}
+      <tr><td class="num muted">{{ g.rank }}</td>
+        <td><a href="/questions/{{ g.key }}"><b>{{ g.label }}</b></a><div class="small muted">{{ g.key }}</div></td>
+        <td class="right num">{{ g.mentions }}</td>
+        <td class="nowrap">{{ g.latest_date.strftime('%d %b %Y') if g.latest_date else '—' }}</td>
+        <td class="hide-sm">{% for s, n in (g.sources or {}).items() %}<span class="tag">{{ s }} {{ n }}</span> {% endfor %}</td>
+        <td class="hide-sm">{% if g.example_urls %}<a class="link small" href="{{ g.example_urls[0] }}" target="_blank" rel="noopener">open</a>{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}<div class="empty">No questions yet. They appear after the first run.</div>{% endif %}
+</section>
+{% endblock %}
