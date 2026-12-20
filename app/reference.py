@@ -9,7 +9,7 @@ import re
 # Ambiguous names (Minimalist, Plum, WOW) are matched case-sensitively so the
 # adjective "minimalist", the fruit "plum" and the word "wow" are not counted.
 BRANDS: dict[str, list[re.Pattern]] = {
-    "Pilgrim": [re.compile(r"\bPilgrim\b", re.I), re.compile(r"discoverpilgrim", re.I)],
+    "Pilgrim": [re.compile(r"\bPilgrim(?:s?['’]s|s)?\b", re.I), re.compile(r"discoverpilgrim", re.I)],
     "Minimalist": [re.compile(r"\bMinimalist(?:'s|’s)?\b"), re.compile(r"\bbe\s?minimalist\b", re.I)],
     "Mamaearth": [re.compile(r"\bmama\s?earth\b", re.I)],
     "The Derma Co": [re.compile(r"\b(?:the\s)?derma\s?co\b", re.I)],

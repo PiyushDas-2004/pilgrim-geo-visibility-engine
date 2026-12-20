@@ -304,3 +304,8 @@ def test_cited_titles_and_questions_are_not_claims():
     assert content.check_claims(t) == []
     assert content.check_claims("Our serum is dermatologist recommended.")      # our own claim still blocked
     assert content.check_claims("This shampoo will stop hair fall completely.")
+
+
+def test_pilgrim_possessive_typos_still_count():
+    for t in ["Pilgrim's serum", "Pilgrims's Salicylic Acid shampoo", "PILGRIM Redensyl"]:
+        assert "Pilgrim" in brands_in(t), t
