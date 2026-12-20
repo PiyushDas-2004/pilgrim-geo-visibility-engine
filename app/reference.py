@@ -27,6 +27,9 @@ OTHER_BRANDS = [
     "Bodywise", "Be Bodywise", "Beardo", "Ustraa", "Juicy Chemistry", "Mcaffeine", "mCaffeine",
     "Dr. Sheth's", "Re'equil", "Cetaphil", "Ketomac", "Nizoral", "Selsun", "Vaadi", "Soulflower",
     "Anveya", "Earth Rhythm", "Hyphen", "Foxtale", "Dot & Key", "Aminu", "Mintop", "Tugain",
+    # Seen in the collected hair-fall discussions (Dec 2026):
+    "Haircross", "Plix", "Conscious Chemist", "Sebamed", "Brillare", "Hair Cross", "Minowill", "Kapiva",
+    "Satthwa", "Ayuga", "Fixderma", "Spantra", "Arata", "Livon", "Streax", "Biolage", "Schwarzkopf",
 ]
 _OTHER_RE = [(b, re.compile(r"(?<![\w])" + re.escape(b) + r"(?![\w])", re.I)) for b in OTHER_BRANDS]
 
