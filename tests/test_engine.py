@@ -249,3 +249,17 @@ def test_a_blocked_draft_hands_its_slot_to_the_next_question(db, tmp_path, monke
     out = content.write_drafts(db, run_id=7)
     assert out == {"drafts": 3, "blocked": 1}
     assert export.content_files(db, tmp_path / "c") == 3
+
+
+def test_brand_safety_rules_for_drafts():
+    url = "https://discoverpilgrim.com/products/3-redensyl-4-anagain-hair-growth-serum"
+    assert any(i["rule"] == "names another brand" for i in content.check_claims("Try Parachute or Mamaearth shampoo."))
+    assert any("safety" in i["rule"] for i in content.check_claims("Redensyl is safer than minoxidil."))
+    assert any("prescription" in i["rule"] for i in content.check_claims("You can stop minoxidil and switch to a serum."))
+    bad = "See the [serum](https://discoverpilgrim.com/products/3-redensyl-4-ananything-hair-growth-serum)."
+    assert any("verified" in i["rule"] for i in content.check_claims(bad))
+    fixed = content.tidy("Intro. ## Is it good? Yes it is. - [a](https://x) - [b](https://y) " + bad, url)
+    assert "\n\n## Is it good?" in fixed and "\n- [b]" in fixed and url in fixed and "ananything" not in fixed
+    assert content.check_claims(fixed) == []
+    ok = "Use a gentle shampoo.\n\n## Sources from the community\n- [Parachute shampoo good or bad?](https://y)"
+    assert content.check_claims(ok) == []   # brands in the source list are fine

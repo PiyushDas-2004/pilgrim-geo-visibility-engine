@@ -4,6 +4,7 @@ Quota (free 10,000 units/day): search.list = 100 units, commentThreads.list = 1.
 A weekly run uses about 6 searches + 12 comment pages = ~612 units."""
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -82,7 +83,7 @@ def comments(video: dict, query: str, limit: int = 40) -> list[Found]:
             posted = datetime.strptime(sn["publishedAt"][:19], "%Y-%m-%dT%H:%M:%S")
         out.append(Found(source="youtube", external_id=c["id"],
                          url=f"https://www.youtube.com/watch?v={video['id']}&lc={c['id']}",
-                         title=video["title"], text=text, community=video["channel"], posted_at=posted, query=query))
+                         title=html.unescape(video["title"]), text=html.unescape(text), community=video["channel"], posted_at=posted, query=query))
         if len(out) >= limit:
             break
     return out

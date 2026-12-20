@@ -16,7 +16,9 @@ from sqlalchemy.orm import Session
 
 from app import llm
 from app.models import ContentDraft, Question, QuestionGroup, Signal, SovResult
-from app.reference import PILGRIM_PAGES
+import html
+
+from app.reference import PILGRIM_PAGES, brands_in, other_brands_in
 
 # The brief: no medical claims (e.g. "cures hair fall", "regrows hair").
 CLAIMS = [
@@ -27,6 +29,8 @@ CLAIMS = [
     (re.compile(r"\b100\s?%|\bguarantee[ds]?\b|\bpermanent(?:ly)?\b|\bmiracle\b", re.I), "absolute promise"),
     (re.compile(r"\b(?:in|within)\s+\d+\s+(?:days|weeks)\b", re.I), "timed result promise"),
     (re.compile(r"\b(?:alopecia|androgenetic|PCOS|thyroid|DHT\s+block(?:er|ing))\b", re.I), "names a medical condition or mechanism"),
+    (re.compile(r"\bsafer than\b|\b(?:no|without|zero) side[- ]effects?\b|\bless likely to cause\b|\bdependen(?:cy|t)\b", re.I), "safety comparison or side-effect claim"),
+    (re.compile(r"\b(?:stop|quit|replace|switch (?:off|from))\b[^.]{0,20}\b(?:minoxidil|finasteride|medicine|medication|prescription)\b", re.I), "advice about prescription medicines"),
 ]
 
 
@@ -39,6 +43,14 @@ _NEGATABLE = {"treats or cures a condition", "promises regrowth", "promises to s
 def check_claims(text: str) -> list[dict]:
     issues = []
     text = text or ""
+    # Pilgrim's own copy must not name or recommend other brands (the source list at the end may).
+    body = re.split(r"\n#+\s*Sources from the community", text, flags=re.I)[0]
+    named = [b for b in brands_in(body) if b != "Pilgrim"] + other_brands_in(body)
+    if named:
+        issues.append({"rule": "names another brand", "excerpt": ", ".join(named)})
+    for link in re.findall(r"https?://(?:www\.)?discoverpilgrim\.com/[^\s)\]]*", body):
+        if link.rstrip("/.") not in PILGRIM_PAGES.values():
+            issues.append({"rule": "Pilgrim link not in the verified product list", "excerpt": link})
     for pat, why in CLAIMS:
         for m in pat.finditer(text):
             if why in _NEGATABLE and _NEGATED.search(text[max(0, m.start() - 60):m.start()]):
@@ -71,9 +83,26 @@ DRAFT_RULES = """Rules for the draft:
   no "clinically proven", no timed results ("in 4 weeks"), no "100%" or guarantees, no disease names.
   Prefer "may help with hair fall due to breakage", "supports a healthy scalp", "many people use".
 - Suggest seeing a dermatologist for sudden or heavy hair loss.
+- Never name or recommend any other brand or product line, even if the shoppers did; say "other shampoos" etc.
+- Never advise on prescription medicines (minoxidil, finasteride): don't compare their safety, don't suggest
+  stopping, switching or combining them; say "ask your dermatologist about medicines".
+- Paraphrase what shoppers ask in clear English; link the thread, don't paste raw comments.
+- Use the Pilgrim product link exactly as given, character for character.
 - End with a "Sources from the community" list of the thread links given (markdown links), and a one-line
   note for the brand team: "Draft for review: check product facts before publishing."
 - 450-700 words. Markdown only."""
+
+
+def tidy(md: str, product_url: str) -> str:
+    """Models sometimes return the whole draft on one line, or mangle the product URL. Put headings and
+    list items back on their own lines, and point every Pilgrim link at the verified product page."""
+    md = html.unescape(md or "").replace("\r\n", "\n")
+    md = re.sub(r"[ \t]*(?<!\n)(#{2,4} )", r"\n\n\1", md)          # inline headings -> own line
+    md = re.sub(r"(#{2,4} [^\n]*?\?)\s+(?=[A-Z])", r"\1\n\n", md)  # heading question -> paragraph break
+    md = re.sub(r"[ \t]+(- \[)", r"\n\1", md)                       # inline list items -> own line
+    md = re.sub(r"https?://(?:www\.)?discoverpilgrim\.com/[^\s)\]]*",
+                lambda m: m.group(0) if m.group(0).rstrip("/.") in PILGRIM_PAGES.values() else product_url, md)
+    return re.sub(r"\n{3,}", "\n\n", md).strip()
 
 
 def _signals_for(db: Session, key: str, limit: int = 8) -> list[Signal]:
@@ -126,18 +155,20 @@ def draft(db: Session, p: dict, run_id: int | None) -> ContentDraft:
     order = {"reddit": 0, "quora": 1, "web": 2, "youtube": 3}
     cited = sorted([s for s in sigs if s.source != "paa"], key=lambda s: order.get(s.source, 5))[:5]
     links = [s.url for s in cited] or g.example_urls[:5]
-    link_lines = [f"- [{(s.title or 'Thread')[:90]}{' (YouTube comment)' if s.source == 'youtube' else ''}]({s.url})" for s in cited] \
+    link_lines = [f"- [{html.unescape(s.title or 'Thread')[:90]}{' (YouTube comment)' if s.source == 'youtube' else ''}]({s.url})" for s in cited] \
         or [f"- {u}" for u in links]
     prompt = (f"Write a {p['kind']} for Pilgrim's website answering this real shopper question:\n\"{g.label}\"\n\n"
               f"How people actually ask it:\n{phrasings}\n\nThread links to cite (use these markdown links as given):\n" + "\n".join(link_lines) +
               f"\n\nPilgrim product that fits: {p['product']} ({PILGRIM_PAGES[p['product']]})\n\n{DRAFT_RULES}")
     out = llm.gemini_json(prompt, DRAFT_SCHEMA, temperature=0.6)
-    body, issues = out["body_markdown"], check_claims(out["body_markdown"] + " " + out["title"])
+    body = tidy(out["body_markdown"], PILGRIM_PAGES[p["product"]])
+    issues = check_claims(body + "\n" + out["title"])
     if issues:  # one rewrite with the exact reasons
         fix = "\n".join(f"- {i['rule']}: \"{i['excerpt']}\"" for i in issues)
         out = llm.gemini_json(prompt + f"\n\nYour previous draft broke these rules; rewrite it without them:\n{fix}\n\nPrevious draft:\n{body}",
                               DRAFT_SCHEMA, temperature=0.4)
-        body, issues = out["body_markdown"], check_claims(out["body_markdown"] + " " + out["title"])
+        body = tidy(out["body_markdown"], PILGRIM_PAGES[p["product"]])
+        issues = check_claims(body + "\n" + out["title"])
     slug = re.sub(r"[^a-z0-9]+", "-", (out.get("slug") or out["title"]).lower()).strip("-")[:80] or g.key
     d = ContentDraft(group_key=g.key, kind=p["kind"], title=out["title"].strip(), slug=slug, body=body.strip(),
                      sources=links, checks=issues, status="blocked" if issues else "draft", run_id=run_id)

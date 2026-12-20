@@ -6,6 +6,7 @@ feeds refuse automated clients, so we never call Reddit: we only read what
 Google has indexed (thread title, snippet, date, URL) and link to the thread."""
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -146,7 +147,7 @@ def collect(query: str, today: datetime, pages: int = 1) -> list[Found]:
         if not link or not is_discussion(link):
             continue
         url = canonical(link)
-        out.append(Found(source=source_of(url), external_id=url, url=url, title=o.get("title", "").strip(),
+        out.append(Found(source=source_of(url), external_id=url, url=url, title=html.unescape(o.get("title", "")).strip(),
                          text=(o.get("snippet") or "").strip(), community=community_of(url),
                          posted_at=parse_date(o.get("date"), today), query=query))
     for q in paa:
