@@ -1,4 +1,4 @@
-"""Thin clients for Gemini (text, JSON, embeddings) and Groq (chat).
+"""Thin clients for Gemini (text, JSON, embeddings, and Gemma through the same API) and local Ollama.
 
 Every call has a timeout, a short retry on 429/5xx, and falls through to the
 next Gemini model if one is retired (404) or overloaded. Errors raise LLMError
@@ -13,7 +13,7 @@ import httpx
 from app import config
 
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{model}:{method}"
-GROQ = "https://api.groq.com/openai/v1/chat/completions"
+
 
 
 class LLMError(Exception):
@@ -42,8 +42,26 @@ def _gemini_models() -> list[str]:
     return [s.gemini_model] + [m.strip() for m in s.gemini_fallback_models.split(",") if m.strip()]
 
 
+def ollama_text(prompt: str, *, system: str = "", temperature: float = 0.7, json_schema: dict | None = None) -> str:
+    s = config.settings
+    body = {"model": s.ollama_model, "stream": False, "options": {"temperature": temperature},
+            "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]}
+    if json_schema:
+        body["format"] = json_schema
+    try:
+        r = httpx.post(s.ollama_url.rstrip("/") + "/api/chat", json=body, timeout=600)
+    except httpx.HTTPError as e:
+        raise LLMError(f"Local model unreachable: {type(e).__name__}") from e
+    if r.status_code != 200:
+        raise LLMError(f"Local model failed: HTTP {r.status_code}")
+    return r.json()["message"]["content"].strip()
+
+
 def gemini_text(prompt: str, *, system: str = "", temperature: float = 1.0, json_schema: dict | None = None,
-                max_tokens: int = 1200) -> str:
+                max_tokens: int = 1200, model: str | None = None, allow_local: bool = True) -> str:
+    """allow_local=False forces the cloud model (share of voice must measure the named model)."""
+    if allow_local and model is None and config.settings.llm_provider == "ollama":
+        return ollama_text(prompt, system=system, temperature=min(temperature, 0.9), json_schema=json_schema)
     key = config.settings.gemini_api_key
     if not key:
         raise LLMError("GEMINI_API_KEY is not set")
@@ -55,7 +73,7 @@ def gemini_text(prompt: str, *, system: str = "", temperature: float = 1.0, json
         body["generationConfig"]["responseMimeType"] = "application/json"
         body["generationConfig"]["responseSchema"] = json_schema
     errors = []
-    for model in _gemini_models():
+    for model in ([model] if model else _gemini_models()):
         r = _post(GEMINI.format(model=model, method="generateContent") + f"?key={key}", json_body=body)
         if r.status_code == 200:
             cands = r.json().get("candidates") or []
@@ -63,7 +81,12 @@ def gemini_text(prompt: str, *, system: str = "", temperature: float = 1.0, json
                 errors.append(f"{model}: no answer (blocked: {r.json().get('promptFeedback', {}).get('blockReason', '?')})")
                 continue
             parts = (cands[0].get("content") or {}).get("parts") or []
-            return "".join(p.get("text", "") for p in parts).strip()
+            # Thinking models return their reasoning as parts marked "thought": never count those.
+            text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+            if not text:
+                errors.append(f"{model}: empty answer")
+                continue
+            return text
         msg = (r.json().get("error", {}).get("message", "") if r.headers.get("content-type", "").startswith("application/json") else "")[:120]
         errors.append(f"{model}: HTTP {r.status_code} {msg}")
         if r.status_code in (400, 401, 403):
@@ -95,15 +118,3 @@ def embed(texts: list[str], *, dims: int = 768) -> list[list[float]]:
             raise LLMError(f"Embedding failed: HTTP {r.status_code}")
         out.extend(e["values"] for e in r.json()["embeddings"])
     return out
-
-
-def groq_chat(prompt: str, *, system: str = "", temperature: float = 1.0, max_tokens: int = 600) -> str:
-    s = config.settings
-    if not s.groq_api_key:
-        raise LLMError("GROQ_API_KEY is not set")
-    msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
-    r = _post(GROQ, json_body={"model": s.groq_model, "messages": msgs, "temperature": temperature, "max_tokens": max_tokens},
-              headers={"Authorization": f"Bearer {s.groq_api_key}"})
-    if r.status_code != 200:
-        raise LLMError(f"Groq failed: HTTP {r.status_code} {r.text[:120]}")
-    return r.json()["choices"][0]["message"]["content"].strip()

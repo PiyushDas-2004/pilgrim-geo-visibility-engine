@@ -1,6 +1,6 @@
 import os
 
-os.environ.update({"APP_ENV": "test", "DATABASE_URL": "sqlite://", "GEMINI_API_KEY": "g", "GROQ_API_KEY": "q",
+os.environ.update({"APP_ENV": "test", "DATABASE_URL": "sqlite://", "GEMINI_API_KEY": "g",
                    "SERPER_API_KEY": "s", "YOUTUBE_API_KEY": "y", "RUN_SECRET": "secret"})
 
 import hashlib  # noqa: E402
@@ -66,7 +66,7 @@ def fake_gemini_json(prompt, schema, system="", temperature=0.2):
 
 ANSWERS = {
     "gemini": "Try Pilgrim's redensyl serum or Minimalist hair growth actives. Indulekha oil is popular too.",
-    "llama-3.3-70b": "Mamaearth onion shampoo and The Derma Co serum are common picks.",
+    "gemma-4-31b": "Mamaearth onion shampoo and The Derma Co serum are common picks.",
 }
 
 

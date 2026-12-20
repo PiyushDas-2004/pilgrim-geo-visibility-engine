@@ -4,7 +4,7 @@ Method (the "measurement contract"):
 - 24 fixed buyer questions (app/reference.py), none naming a tracked brand.
 - Models measured, each only if its key is set:
     gemini            Gemini 3.5 Flash-Lite, no web access (what the model "knows")
-    llama-3.3-70b     Meta Llama 3.3 70B via Groq, no web access (a second vendor)
+    gemma-4-31b       Google's open Gemma 4 31B (a different model family), no web access
     gemini+search     the top 6 Google results for the question (via Serper) are given to
                       Gemini, which must answer only from them and cite them [n]. This is
                       how AI search (Perplexity, AI Overviews) works, and tells us exactly
@@ -48,8 +48,8 @@ def available_models() -> list[str]:
     models = []
     if s.gemini_api_key:
         models.append("gemini")
-    if s.groq_api_key:
-        models.append("llama-3.3-70b")
+    if s.gemini_api_key and s.measure_gemma:
+        models.append("gemma-4-31b")
     if s.gemini_api_key and s.serper_api_key:
         models.append("gemini+search")
     return models
@@ -57,7 +57,7 @@ def available_models() -> list[str]:
 
 def samples_for(model: str) -> int:
     s = config.settings
-    return {"gemini": s.gemini_samples, "llama-3.3-70b": s.groq_samples, "gemini+search": s.grounded_samples}[model]
+    return {"gemini": s.gemini_samples, "gemma-4-31b": s.gemma_samples, "gemini+search": s.grounded_samples}[model]
 
 
 GROUNDED_SYSTEM = (
@@ -70,10 +70,12 @@ def ask(model: str, question: str) -> tuple[str, list[dict]]:
     """Returns (answer, citations)."""
     if model == "gemini":
         _pace()
-        return llm.gemini_text(question, system=ANSWER_STYLE, temperature=1.0, max_tokens=500), []
-    if model == "llama-3.3-70b":
+        return llm.gemini_text(question, system=ANSWER_STYLE, temperature=1.0, max_tokens=500,
+                               model=config.settings.gemini_model, allow_local=False), []
+    if model == "gemma-4-31b":
         _pace()
-        return llm.groq_chat(question, system=ANSWER_STYLE, temperature=1.0, max_tokens=500), []
+        return llm.gemini_text(question, system=ANSWER_STYLE, temperature=1.0, max_tokens=700,
+                               model=config.settings.gemma_model, allow_local=False), []
     if model == "gemini+search":
         results = serper.grounding_results(question)
         if not results:
@@ -81,7 +83,8 @@ def ask(model: str, question: str) -> tuple[str, list[dict]]:
         context = "\n".join(f"[{i}] {r['title']} ({r['domain']}): {r['snippet']}" for i, r in enumerate(results, 1))
         _pace()
         answer = llm.gemini_text(f"Search results:\n{context}\n\nShopper's question: {question}",
-                                 system=GROUNDED_SYSTEM, temperature=0.7, max_tokens=500)
+                                 system=GROUNDED_SYSTEM, temperature=0.7, max_tokens=500,
+                                 model=config.settings.gemini_model, allow_local=False)
         cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", answer) if 1 <= int(n) <= len(results)})
         return answer, [{"url": results[n - 1]["url"], "domain": results[n - 1]["domain"],
                          "title": results[n - 1]["title"]} for n in cited]

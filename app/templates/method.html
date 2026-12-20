@@ -8,7 +8,7 @@
   <dt>Grouping</dt><dd>Gemini rewrites each post as one plain question; Gemini embeddings group them by meaning (agglomerative clustering, cosine distance {{ '%.2f'|format(0.30) }}); groups keep a stable id across weeks.</dd>
   <dt>Ranking</dt><dd>Sum of recency weights of the posts in a group (a post 90 days old counts half). Groups seen more than once come first.</dd>
   <dt>Models measured</dt><dd>{% for m in models %}{{ MODEL_NAMES.get(m, m) }}{{ ', ' if not loop.last }}{% endfor %}. "Gemini + Google results" answers only from the top 6 Google results for the question and cites them, like an AI search engine.</dd>
-  <dt>Samples</dt><dd>Gemini {{ settings.gemini_samples }}×, Llama {{ settings.groq_samples }}×, grounded {{ settings.grounded_samples }}× per question per run. A brand counts for a question when most samples name it.</dd>
+  <dt>Samples</dt><dd>Gemini {{ settings.gemini_samples }}×, Gemma {{ settings.gemma_samples }}×, grounded {{ settings.grounded_samples }}× per question per run. A brand counts for a question when most samples name it.</dd>
   <dt>Brand detection</dt><dd>Word-boundary aliases in code (e.g. "Mama Earth", "Derma Co"); case-sensitive for Minimalist, Plum and WOW so ordinary words don't count. Other brands are listed separately.</dd>
   <dt>No duplicates</dt><dd>Posts are unique by source id; share-of-voice rows are unique per date, model and brand, so a rerun on the same day replaces its own rows.</dd>
   <dt>Drafts</dt><dd>Code blocks medical claims ("cures", "regrows", "stops hair fall", "clinically proven", timed results, disease names) before a draft is exported.</dd>

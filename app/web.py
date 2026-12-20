@@ -22,7 +22,7 @@ app = FastAPI(title="Pilgrim GEO visibility engine")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 templates.env.filters["md"] = lambda text: Markup(md.markdown(text or "", extensions=["extra"]))
-MODEL_NAMES = {"gemini": "Gemini (no web)", "llama-3.3-70b": "Llama 3.3 70B (no web)", "gemini+search": "Gemini + Google results"}
+MODEL_NAMES = {"gemini": "Gemini (no web)", "gemma-4-31b": "Gemma 4 31B (no web)", "gemini+search": "Gemini + Google results"}
 templates.env.globals.update(MODEL_NAMES=MODEL_NAMES, TRACKED=TRACKED)
 
 _running = threading.Lock()

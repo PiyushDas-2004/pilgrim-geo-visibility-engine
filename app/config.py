@@ -31,8 +31,14 @@ class Settings:
     gemini_model: str = field(default_factory=lambda: _env("GEMINI_MODEL", "gemini-3.5-flash-lite"))
     gemini_fallback_models: str = field(default_factory=lambda: _env("GEMINI_FALLBACK_MODELS", "gemini-flash-lite-latest"))
     embedding_model: str = field(default_factory=lambda: _env("EMBEDDING_MODEL", "gemini-embedding-001"))
-    groq_api_key: str = field(default_factory=lambda: _env("GROQ_API_KEY"))
-    groq_model: str = field(default_factory=lambda: _env("GROQ_MODEL", "llama-3.3-70b-versatile"))
+    # Second measured model family, served free through the same Gemini API key.
+    gemma_model: str = field(default_factory=lambda: _env("GEMMA_MODEL", "gemma-4-31b-it"))
+    measure_gemma: bool = field(default_factory=lambda: _env("MEASURE_GEMMA", "1") == "1")
+    # Local development: run extraction, labels and drafts on Ollama to save the free Gemini quota.
+    # Share of voice always uses the named cloud models, so its numbers mean the same everywhere.
+    llm_provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "gemini"))
+    ollama_url: str = field(default_factory=lambda: _env("OLLAMA_URL", "http://localhost:11434"))
+    ollama_model: str = field(default_factory=lambda: _env("OLLAMA_MODEL", "gemma4:e4b"))
     serper_api_key: str = field(default_factory=lambda: _env("SERPER_API_KEY"))
     youtube_api_key: str = field(default_factory=lambda: _env("YOUTUBE_API_KEY"))
     run_secret: str = field(default_factory=lambda: _env("RUN_SECRET"))
@@ -41,7 +47,7 @@ class Settings:
     serper_queries_per_run: int = field(default_factory=lambda: int(_env("SERPER_QUERIES_PER_RUN", "24")))
     youtube_videos_per_run: int = field(default_factory=lambda: int(_env("YOUTUBE_VIDEOS_PER_RUN", "12")))
     gemini_samples: int = field(default_factory=lambda: int(_env("GEMINI_SAMPLES", "3")))
-    groq_samples: int = field(default_factory=lambda: int(_env("GROQ_SAMPLES", "2")))
+    gemma_samples: int = field(default_factory=lambda: int(_env("GEMMA_SAMPLES", "2")))
     grounded_samples: int = field(default_factory=lambda: int(_env("GROUNDED_SAMPLES", "1")))
 
 

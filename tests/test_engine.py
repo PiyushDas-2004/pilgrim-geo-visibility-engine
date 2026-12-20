@@ -85,11 +85,11 @@ def test_sov_majority_and_rerun_replaces_same_day(db):
     from app.models import Run
     r = Run(run_date=date(2026, 12, 21)); db.add(r); db.commit()
     qs = BUYER_QUESTIONS[:4]
-    sov.measure(db, r.id, r.run_date, models=["gemini", "llama-3.3-70b", "gemini+search"], questions=qs)
+    sov.measure(db, r.id, r.run_date, models=["gemini", "gemma-4-31b", "gemini+search"], questions=qs)
     res = {(x.model, x.brand): x for x in db.query(SovResult).all()}
     assert res[("gemini", "Pilgrim")].answers_mentioning == 4 and res[("gemini", "Pilgrim")].total_questions == 4
-    assert res[("llama-3.3-70b", "Pilgrim")].answers_mentioning == 0
-    assert res[("llama-3.3-70b", "Mamaearth")].agreement == 1.0
+    assert res[("gemma-4-31b", "Pilgrim")].answers_mentioning == 0
+    assert res[("gemma-4-31b", "Mamaearth")].agreement == 1.0
     assert ("gemini+search", "Plum") in res
     sov.measure(db, r.id, r.run_date, models=["gemini"], questions=qs)  # same day again
     assert db.query(SovResult).filter_by(model="gemini", brand="Pilgrim").count() == 1
