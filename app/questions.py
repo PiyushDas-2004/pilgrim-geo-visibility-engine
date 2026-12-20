@@ -1,0 +1,187 @@
+"""Signals -> questions -> groups -> ranking.
+
+1. extract: Gemini rewrites each new signal as one plain question (or "" if it is
+   not about hair fall, hair growth or the scalp). Batched, only for new signals.
+2. embed: Gemini embeddings (768 dims), only for new questions; cached in the DB.
+3. cluster: agglomerative clustering on cosine distance over ALL questions.
+   Deterministic for the same inputs, so a rerun gives the same groups.
+4. keep keys stable: a cluster whose centroid is close to last run's group keeps
+   that group's key, so trends and links survive weekly runs.
+5. label + rank: Gemini names the top groups; score = sum of recency weights
+   (half-life 90 days), i.e. how often AND how recently it comes up.
+"""
+from __future__ import annotations
+
+import hashlib
+import math
+from collections import Counter
+from datetime import date, datetime
+
+import numpy as np
+from sklearn.cluster import AgglomerativeClustering
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import llm
+from app.models import Question, QuestionGroup, Signal
+
+HALF_LIFE_DAYS = 90
+DISTANCE_THRESHOLD = 0.30   # cosine distance; tuned on the first real run (see BUILD_LOG)
+KEEP_KEY_SIMILARITY = 0.88
+TOP_N = 30
+
+EXTRACT_SCHEMA = {
+    "type": "array",
+    "items": {"type": "object", "properties": {"i": {"type": "integer"}, "question": {"type": "string"}},
+              "required": ["i", "question"]},
+}
+EXTRACT_SYSTEM = (
+    "You read posts and comments from Indian shoppers. For each item, write the person's real question or pain "
+    "point about hair fall, hair loss, hair growth, thinning or the scalp as ONE short, plain-English question in "
+    "the shopper's voice (translate Hindi or Hinglish). Keep product types and ingredients they name (e.g. rosemary "
+    "oil, redensyl, minoxidil, biotin) but drop brand names. If the item is not about those topics, or is only "
+    "praise/spam, return an empty string. Never invent details that are not in the item."
+)
+
+
+def extract_new(db: Session, batch: int = 40) -> dict:
+    todo = db.scalars(select(Signal).where(~Signal.id.in_(select(Question.signal_id))).order_by(Signal.id)).all()
+    made = kept = 0
+    for i in range(0, len(todo), batch):
+        chunk = todo[i:i + batch]
+        lines = []
+        for n, s in enumerate(chunk):
+            body = (s.title + " — " + s.text) if s.source != "youtube" else s.text
+            lines.append(f"[{n}] ({s.source}) {body[:500]}")
+        result = llm.gemini_json("Items:\n" + "\n".join(lines), EXTRACT_SCHEMA, system=EXTRACT_SYSTEM)
+        by_i = {int(r.get("i", -1)): (r.get("question") or "").strip() for r in result if isinstance(r, dict)}
+        for n, s in enumerate(chunk):
+            q = by_i.get(n, "")
+            if q and not q.endswith("?"):
+                q += "?"
+            db.add(Question(signal_id=s.id, text=q))
+            made += 1
+            kept += bool(q)
+        db.commit()
+    return {"extracted": made, "questions": kept}
+
+
+def embed_missing(db: Session) -> int:
+    todo = db.scalars(select(Question).where(Question.text != "", Question.embedding.is_(None))).all()
+    if not todo:
+        return 0
+    vectors = llm.embed([q.text for q in todo])
+    for q, v in zip(todo, vectors):
+        q.embedding = [round(x, 6) for x in v]
+    db.commit()
+    return len(todo)
+
+
+def _unit(m: np.ndarray) -> np.ndarray:
+    n = np.linalg.norm(m, axis=1, keepdims=True)
+    n[n == 0] = 1
+    return m / n
+
+
+def recency_weight(d: date | None, today: date) -> float:
+    if d is None:
+        return 0.5
+    age = max(0, (today - d).days)
+    return math.pow(0.5, age / HALF_LIFE_DAYS)
+
+
+def cluster(db: Session, today: date, run_id: int | None = None, label: bool = True) -> dict:
+    qs = db.scalars(select(Question).where(Question.text != "", Question.embedding.is_not(None)).order_by(Question.id)).all()
+    if len(qs) < 2:
+        return {"groups": 0}
+    X = _unit(np.array([q.embedding for q in qs], dtype=float))
+    labels = AgglomerativeClustering(n_clusters=None, metric="cosine", linkage="average",
+                                     distance_threshold=DISTANCE_THRESHOLD).fit_predict(X)
+    signals = {s.id: s for s in db.scalars(select(Signal).where(Signal.id.in_([q.signal_id for q in qs])))}
+    old = {g.key: g for g in db.scalars(select(QuestionGroup))}
+    old_keys = [k for k, g in old.items() if g.centroid]
+    old_C = _unit(np.array([old[k].centroid for k in old_keys], dtype=float)) if old_keys else None
+
+    clusters: dict[int, list[int]] = {}
+    for idx, lab in enumerate(labels):
+        clusters.setdefault(int(lab), []).append(idx)
+
+    taken: set[str] = set()
+    rows = []
+    # Biggest clusters pick keys first so a split keeps the old key on its larger half.
+    for lab, idxs in sorted(clusters.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        members = [qs[i] for i in idxs]
+        c = _unit(X[idxs].mean(axis=0, keepdims=True))[0]
+        key = None
+        if old_C is not None:
+            sims = old_C @ c
+            for j in np.argsort(-sims):
+                if sims[j] < KEEP_KEY_SIMILARITY:
+                    break
+                if old_keys[j] not in taken:
+                    key = old_keys[j]
+                    break
+        if key is None:
+            key = "g" + hashlib.md5(",".join(str(m.id) for m in sorted(members, key=lambda m: m.id)[:3]).encode()).hexdigest()[:7]
+        taken.add(key)
+        sigs = [signals[m.signal_id] for m in members]
+        dates = [(s.posted_at or s.created_at).date() for s in sigs]
+        score = sum(recency_weight(d, today) for d in dates)
+        # Most central member stands in until Gemini names the group.
+        central = members[int(np.argmax(X[idxs] @ c))].text
+        ranked_urls = [s.url for s in sorted(sigs, key=lambda s: (s.source == "paa", -(s.posted_at or s.created_at).timestamp()))]
+        rows.append({"key": key, "members": members, "mentions": len(sigs), "latest": max(dates), "score": score,
+                     "central": central, "centroid": c, "urls": list(dict.fromkeys(ranked_urls))[:5],
+                     "sources": dict(Counter(s.source for s in sigs)),
+                     "examples": [m.text for m in members[:8]]})
+
+    # Rank: groups seen more than once first (real, recurring), then by score.
+    rows.sort(key=lambda r: (r["mentions"] < 2, -r["score"], -r["mentions"]))
+    for rank, r in enumerate(rows, 1):
+        r["rank"] = rank
+
+    if label:
+        _label(rows[:TOP_N + 10], old)
+
+    # Write: upsert groups, re-point questions, clear ranks of groups that vanished.
+    for g in old.values():
+        g.rank = None
+    for r in rows:
+        g = old.get(r["key"]) or QuestionGroup(key=r["key"], label=r["central"])
+        if r["key"] not in old:
+            db.add(g)
+        g.label = r.get("label") or (g.label if r["key"] in old and g.label else r["central"])
+        g.mentions, g.latest_date, g.score, g.rank = r["mentions"], r["latest"], round(r["score"], 4), r["rank"]
+        g.example_urls, g.sources = r["urls"], r["sources"]
+        g.centroid = [round(float(x), 6) for x in r["centroid"]]
+        g.updated_run_id, g.updated_at = run_id, datetime.utcnow()
+        for m in r["members"]:
+            m.group_key = r["key"]
+    db.commit()
+    return {"groups": len(rows), "recurring": sum(1 for r in rows if r["mentions"] >= 2)}
+
+
+LABEL_SCHEMA = {
+    "type": "array",
+    "items": {"type": "object", "properties": {"key": {"type": "string"}, "question": {"type": "string"}},
+              "required": ["key", "question"]},
+}
+
+
+def _label(rows: list[dict], old: dict) -> None:
+    """Name each group with one canonical shopper question (only groups whose members changed)."""
+    need = [r for r in rows if r["key"] not in old or old[r["key"]].mentions != r["mentions"]]
+    for i in range(0, len(need), 20):
+        chunk = need[i:i + 20]
+        prompt = "\n\n".join(f"key={r['key']}\n" + "\n".join("- " + e for e in r["examples"]) for r in chunk)
+        try:
+            out = llm.gemini_json(
+                "For each group of similar shopper questions, write the one question that best represents the "
+                "group, in plain English, under 15 words, as a shopper would ask it. No brand names.\n\n" + prompt,
+                LABEL_SCHEMA)
+        except llm.LLMError:
+            continue  # keep the central member as the label
+        names = {o.get("key"): (o.get("question") or "").strip() for o in out if isinstance(o, dict)}
+        for r in chunk:
+            if names.get(r["key"]):
+                r["label"] = names[r["key"]] if names[r["key"]].endswith("?") else names[r["key"]] + "?"
