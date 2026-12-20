@@ -94,6 +94,9 @@ def run(trigger: str = "manual", skip: set[str] | None = None) -> Run:
     skip = skip or set()
     dbm.create_all()
     with dbm.session_scope() as db:
+        # A job killed mid-run (timeout, cancel) leaves its row "running": close it honestly.
+        for old in db.scalars(select(Run).where(Run.status == "running")):
+            old.status, old.finished_at = "interrupted", old.finished_at or datetime.utcnow()
         r = Run(run_date=today_ist(), trigger=trigger, status="running", steps={})
         db.add(r)
         db.commit()

@@ -170,3 +170,21 @@ def test_google_redirect_resolves_to_thread_without_following(monkeypatch):
     assert serper.resolve_google_redirect("https://www.google.com/goto?url=XYZ").startswith("https://www.reddit.com/r/")
     assert calls == [("https://www.google.com/goto?url=XYZ", False)]
     assert serper.resolve_google_redirect("https://www.reddit.com/r/a") == "https://www.reddit.com/r/a"
+
+
+def test_circuit_breaker_skips_a_model_that_is_down(db, monkeypatch):
+    from app import llm
+    from app.models import Run
+    r = Run(run_date=date(2026, 12, 23)); db.add(r); db.commit()
+    calls = []
+
+    def down(model, q):
+        calls.append(model)
+        if model == "gemma-4-31b":
+            raise llm.LLMError("503 high demand")
+        return "Pilgrim serum", []
+    monkeypatch.setattr(sov, "ask", down)
+    out = sov.measure(db, r.id, r.run_date, models=["gemma-4-31b", "gemini"], questions=BUYER_QUESTIONS[:6])
+    assert calls.count("gemma-4-31b") == 2 * 2          # two questions, two samples each, then skipped
+    assert "gemma-4-31b" in out["skipped"] and calls.count("gemini") == 6 * 3
+    assert db.query(SovResult).filter_by(model="gemma-4-31b").count() == 0   # no fake "0 mentions"

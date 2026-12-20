@@ -32,6 +32,7 @@ from app.collectors import serper
 from app.models import SovAnswer, SovResult
 from app.reference import ANSWER_STYLE, BUYER_QUESTIONS, TRACKED, brands_in, other_brands_in
 
+MAX_FAILED_QUESTIONS_IN_A_ROW = 2
 MIN_GAP_S = 4.2  # free-tier pacing between model calls (about 14 a minute)
 _last_call = [0.0]
 
@@ -75,7 +76,7 @@ def ask(model: str, question: str) -> tuple[str, list[dict]]:
     if model == "gemma-4-31b":
         _pace()
         return llm.gemini_text(question, system=ANSWER_STYLE, temperature=1.0, max_tokens=700,
-                               model=config.settings.gemma_model, allow_local=False), []
+                               model=config.settings.gemma_model, allow_local=False, timeout=120, tries=2), []
     if model == "gemini+search":
         results = serper.grounding_results(question)
         if not results:
@@ -99,21 +100,32 @@ def measure(db: Session, run_id: int, run_date: date, models: list[str] | None =
     db.execute(delete(SovAnswer).where(SovAnswer.run_date == run_date, SovAnswer.model.in_(models)))
     db.commit()
     errors = 0
+    skipped: dict[str, str] = {}
     for model in models:
+        failed_questions_in_a_row, last_error = 0, ""
         for qid, q in questions:
+            if failed_questions_in_a_row >= MAX_FAILED_QUESTIONS_IN_A_ROW:
+                # Circuit breaker: a model that is down shouldn't eat the run's time budget.
+                # Unanswered questions are not counted, so they never read as "not mentioned".
+                skipped[model] = f"skipped from {qid} after {failed_questions_in_a_row} questions failed in a row: {last_error[:160]}"
+                break
+            answered = False
             for sample in range(1, samples_for(model) + 1):
                 try:
                     answer, cites = ask(model, q)
                     db.add(SovAnswer(run_id=run_id, run_date=run_date, model=model, question_id=qid, sample=sample,
                                      answer=answer, brands=brands_in(answer), other_brands=other_brands_in(answer),
                                      citations=cites))
+                    answered = True
                 except (llm.LLMError, serper.SerperError) as e:
                     errors += 1
+                    last_error = str(e)
                     db.add(SovAnswer(run_id=run_id, run_date=run_date, model=model, question_id=qid, sample=sample,
                                      error=str(e)[:300]))
                 db.commit()
+            failed_questions_in_a_row = 0 if answered else failed_questions_in_a_row + 1
     aggregate(db, run_id, run_date, models)
-    return {"models": models, "questions": len(questions), "errors": errors}
+    return {"models": models, "questions": len(questions), "errors": errors, "skipped": skipped}
 
 
 def aggregate(db: Session, run_id: int, run_date: date, models: list[str]) -> None:

@@ -59,7 +59,8 @@ def ollama_text(prompt: str, *, system: str = "", temperature: float = 0.7, json
 
 
 def gemini_text(prompt: str, *, system: str = "", temperature: float = 1.0, json_schema: dict | None = None,
-                max_tokens: int = 1200, model: str | None = None, allow_local: bool = True) -> str:
+                max_tokens: int = 1200, model: str | None = None, allow_local: bool = True,
+                timeout: float = 60, tries: int = 3) -> str:
     """allow_local=False forces the cloud model (share of voice must measure the named model)."""
     if allow_local and model is None and config.settings.llm_provider == "ollama":
         return ollama_text(prompt, system=system, temperature=min(temperature, 0.9), json_schema=json_schema)
@@ -75,7 +76,8 @@ def gemini_text(prompt: str, *, system: str = "", temperature: float = 1.0, json
         body["generationConfig"]["responseSchema"] = json_schema
     errors = []
     for model in ([model] if model else _gemini_models()):
-        r = _post(GEMINI.format(model=model, method="generateContent") + f"?key={key}", json_body=body)
+        r = _post(GEMINI.format(model=model, method="generateContent") + f"?key={key}", json_body=body,
+                  timeout=timeout, tries=tries)
         if r.status_code == 200:
             cands = r.json().get("candidates") or []
             if not cands:
@@ -103,19 +105,27 @@ def gemini_json(prompt: str, schema: dict, *, system: str = "", temperature: flo
         raise LLMError(f"Gemini returned unreadable JSON: {e}") from e
 
 
-def embed(texts: list[str], *, dims: int = 768) -> list[list[float]]:
+def embed(texts: list[str], *, dims: int = 768, batch: int = 25, pause: float = 4.0) -> list[list[float]]:
     """Semantic vectors for grouping. Batches of 100 (API limit)."""
     key = config.settings.gemini_api_key
     if not key:
         raise LLMError("GEMINI_API_KEY is not set")
     model = config.settings.embedding_model
     out: list[list[float]] = []
-    for i in range(0, len(texts), 100):
-        chunk = texts[i:i + 100]
+    # The free tier counts every text in a batch as one request, so send small batches and
+    # wait out a rate limit instead of failing the run.
+    for i in range(0, len(texts), batch):
+        chunk = texts[i:i + batch]
         body = {"requests": [{"model": f"models/{model}", "content": {"parts": [{"text": t}]},
                               "taskType": "CLUSTERING", "outputDimensionality": dims} for t in chunk]}
-        r = _post(GEMINI.format(model=model, method="batchEmbedContents") + f"?key={key}", json_body=body, timeout=90)
+        for attempt in range(5):
+            r = _post(GEMINI.format(model=model, method="batchEmbedContents") + f"?key={key}", json_body=body,
+                      timeout=90, tries=1)
+            if r.status_code != 429:
+                break
+            time.sleep(30 * (attempt + 1))
         if r.status_code != 200:
             raise LLMError(f"Embedding failed: HTTP {r.status_code}")
         out.extend(e["values"] for e in r.json()["embeddings"])
+        time.sleep(pause)
     return out
