@@ -21,7 +21,20 @@ from app.reference import BUYER_QUESTIONS, TRACKED
 app = FastAPI(title="Pilgrim GEO visibility engine")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
-templates.env.filters["md"] = lambda text: Markup(md.markdown(text or "", extensions=["extra"]))
+def safe_markdown(text: str) -> Markup:
+    """Drafts are written by a model that read untrusted internet comments, so never trust their HTML:
+    escape it before rendering markdown, and keep only http(s) links."""
+    import html as _html
+    import re as _re
+    rendered = md.markdown(_html.escape(text or "", quote=False), extensions=["extra"])
+    rendered = _re.sub(r'href="(?!https?://)[^"]*"', 'href="#"', rendered)
+    rendered = rendered.replace("<a href=", '<a rel="nofollow noopener" target="_blank" href=')
+    return Markup(rendered)
+
+
+templates.env.filters["md"] = safe_markdown
+# Only http(s) links ever reach an href, whatever ends up in the database.
+templates.env.filters["httpurl"] = lambda u: u if isinstance(u, str) and u.startswith(("https://", "http://")) else "#"
 MODEL_NAMES = {"gemini": "Gemini 3.5 Flash-Lite (no web)", "gemini-3.5-flash": "Gemini 3.5 Flash (no web)", "gemma-4-31b": "Gemma 4 31B (no web)", "gemini+search": "Gemini + Google results"}
 templates.env.globals.update(MODEL_NAMES=MODEL_NAMES, TRACKED=TRACKED)
 

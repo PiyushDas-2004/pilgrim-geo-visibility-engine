@@ -9,7 +9,7 @@
   <ul class="list">{% for q, s in members %}
     <li><span class="tag">{{ s.source }}</span><span class="grow">{{ q.text }}
       <div class="meta">{{ s.community }} · {{ s.posted_at.strftime('%d %b %Y') if s.posted_at else 'date not shown' }} ·
-        <a class="link" href="{{ s.url }}" target="_blank" rel="noopener">source</a></div>
+        <a class="link" href="{{ s.url|httpurl }}" target="_blank" rel="noopener">source</a></div>
       <details><summary>Original text</summary><div class="answer">{{ s.title }}{% if s.text %}
 {{ s.text }}{% endif %}</div></details></span></li>
   {% endfor %}</ul>

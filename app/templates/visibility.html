@@ -24,7 +24,7 @@
       {% for a in ans %}<details><summary>{{ MODEL_NAMES.get(a.model, a.model) }} · sample {{ a.sample }} ·
         {% if a.error %}<span class="dot failed">error</span>{% else %}{{ (a.brands or ['no tracked brand'])|join(', ') }}{% if a.other_brands %} · also: {{ a.other_brands|join(', ') }}{% endif %}{% endif %}</summary>
         <div class="answer">{{ a.error or a.answer }}</div>
-        {% if a.citations %}<div class="small muted" style="margin-top:4px">Cited: {% for c in a.citations %}<a class="link" href="{{ c.url }}" target="_blank" rel="noopener">{{ c.domain }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+        {% if a.citations %}<div class="small muted" style="margin-top:4px">Cited: {% for c in a.citations %}<a class="link" href="{{ c.url|httpurl }}" target="_blank" rel="noopener">{{ c.domain }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
       </details>{% endfor %}</span></li>{% endfor %}</ul>
 </section>
 

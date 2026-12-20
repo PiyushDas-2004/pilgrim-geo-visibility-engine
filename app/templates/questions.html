@@ -13,7 +13,7 @@
         <td class="right num">{{ g.mentions }}</td>
         <td class="nowrap">{{ g.latest_date.strftime('%d %b %Y') if g.latest_date else '—' }}</td>
         <td class="hide-sm">{% for s, n in (g.sources or {}).items() %}<span class="tag">{{ s }} {{ n }}</span> {% endfor %}</td>
-        <td class="hide-sm">{% if g.example_urls %}<a class="link small" href="{{ g.example_urls[0] }}" target="_blank" rel="noopener">open</a>{% endif %}</td></tr>
+        <td class="hide-sm">{% if g.example_urls %}<a class="link small" href="{{ g.example_urls[0]|httpurl }}" target="_blank" rel="noopener">open</a>{% endif %}</td></tr>
     {% endfor %}</tbody></table></div>
   {% else %}<div class="empty">No questions yet. They appear after the first run.</div>{% endif %}
 </section>

@@ -272,3 +272,11 @@ def test_tidy_keeps_h3_and_drops_invented_links():
     out = content.tidy(md, url, [src])
     assert "\n\n### Do they work?" in out and "#\n" not in out
     assert "[real](" + src + ")" in out and "[fake]" not in out and "fake" in out
+
+
+def test_draft_markdown_cannot_inject_html_or_script():
+    from app.web import safe_markdown
+    out = str(safe_markdown('## Hi\nText <script>alert(1)</script> <img src=x onerror=alert(2)> '
+                            '[bad](javascript:alert(3)) [good](https://www.reddit.com/r/a/comments/1)'))
+    assert "<script>" not in out and "<img" not in out and "javascript:" not in out
+    assert "<h2>Hi</h2>" in out and 'href="https://www.reddit.com/r/a/comments/1"' in out
