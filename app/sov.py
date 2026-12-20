@@ -34,6 +34,7 @@ from app.models import SovAnswer, SovResult
 from app.reference import ANSWER_STYLE, BUYER_QUESTIONS, TRACKED, brands_in, other_brands_in
 
 MAX_FAILED_QUESTIONS_IN_A_ROW = 2
+MIN_COVERAGE = 0.5
 MIN_GAP_S = 4.2  # free-tier pacing between model calls (about 14 a minute)
 _last_call = [0.0]
 
@@ -132,11 +133,11 @@ def measure(db: Session, run_id: int, run_date: date, models: list[str] | None =
                                      error=str(e)[:300]))
                 db.commit()
             failed_questions_in_a_row = 0 if answered else failed_questions_in_a_row + 1
-    aggregate(db, run_id, run_date, models)
+    aggregate(db, run_id, run_date, models, len(questions))
     return {"models": models, "questions": len(questions), "errors": errors, "skipped": skipped}
 
 
-def aggregate(db: Session, run_id: int, run_date: date, models: list[str]) -> None:
+def aggregate(db: Session, run_id: int, run_date: date, models: list[str], n_questions: int | None = None) -> None:
     for model in models:
         rows = db.scalars(select(SovAnswer).where(SovAnswer.run_date == run_date, SovAnswer.model == model,
                                                   SovAnswer.error.is_(None))).all()
@@ -145,7 +146,9 @@ def aggregate(db: Session, run_id: int, run_date: date, models: list[str]) -> No
             by_q.setdefault(r.question_id, []).append(r)
         total = len(by_q)
         db.execute(delete(SovResult).where(SovResult.run_date == run_date, SovResult.model == model))
-        if total == 0:
+        # A model that answered fewer than half the questions (outage, circuit breaker) isn't reported:
+        # "1 of 1" would look like a perfect score.
+        if total == 0 or total < MIN_COVERAGE * (n_questions or len(BUYER_QUESTIONS)):
             continue
         for brand in TRACKED:
             majority = agree = hits = n = 0

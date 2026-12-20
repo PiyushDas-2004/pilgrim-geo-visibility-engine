@@ -198,3 +198,24 @@ def test_hinglish_questions_are_redone_in_english(db):
     assert questions.redo_non_english(db) == 1
     out = questions.extract_new(db)
     assert db.query(Question).one().text == "Does rosemary oil really help hair growth?"
+
+
+def test_a_model_that_answered_too_few_questions_is_not_reported(db, monkeypatch):
+    from app import llm
+    from app.models import Run
+    r = Run(run_date=date(2026, 12, 24)); db.add(r); db.commit()
+
+    def mostly_down(model, q):
+        if q != BUYER_QUESTIONS[0][1]:
+            raise llm.LLMError("503")
+        return "Pilgrim serum", []
+    monkeypatch.setattr(sov, "ask", mostly_down)
+    sov.measure(db, r.id, r.run_date, models=["gemini"], questions=BUYER_QUESTIONS[:4])
+    assert db.query(SovResult).filter_by(model="gemini").count() == 0   # 1 of 4 answered: no "1/1" row
+
+
+def test_front_pages_are_not_discussions():
+    assert serper.is_discussion("https://www.reddit.com/r/IndianSkincareAddicts/comments/1abc/help")
+    assert not serper.is_discussion("https://www.reddit.com/r/IndianHaircare")
+    assert not serper.is_discussion("https://drhairindia.quora.com")
+    assert serper.is_discussion("https://www.quora.com/What-do-I-do-to-prevent-severe-hairfall")

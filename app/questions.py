@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import config, llm
+from app.collectors import serper
 from app.models import Question, QuestionGroup, Signal
 
 HALF_LIFE_DAYS = 90
@@ -110,7 +111,7 @@ def recency_weight(d: date | None, today: date) -> float:
     return math.pow(0.5, age / HALF_LIFE_DAYS)
 
 
-def cluster(db: Session, today: date, run_id: int | None = None, label: bool = True) -> dict:
+def cluster(db: Session, today: date, run_id: int | None = None, label: bool = True, relabel_all: bool = False) -> dict:
     qs = db.scalars(select(Question).where(Question.text != "", Question.embedding.is_not(None)).order_by(Question.id)).all()
     if len(qs) < 2:
         return {"groups": 0}
@@ -149,7 +150,10 @@ def cluster(db: Session, today: date, run_id: int | None = None, label: bool = T
         score = sum(recency_weight(d, today) for d in dates)
         # Most central member stands in until Gemini names the group.
         central = members[int(np.argmax(X[idxs] @ c))].text
-        ranked_urls = [s.url for s in sorted(sigs, key=lambda s: (s.source == "paa", -(s.posted_at or s.created_at).timestamp()))]
+        # Example links: real threads first (Reddit, Quora), then YouTube comments; newest first within each.
+        order = {"reddit": 0, "quora": 1, "web": 2, "youtube": 3, "paa": 4}
+        ranked_urls = [s.url for s in sorted(sigs, key=lambda s: (order.get(s.source, 5), -(s.posted_at or s.created_at).timestamp()))
+                       if s.source == "youtube" or serper.is_discussion(s.url)]
         rows.append({"key": key, "members": members, "mentions": len(sigs), "latest": max(dates), "score": score,
                      "central": central, "centroid": c, "urls": list(dict.fromkeys(ranked_urls))[:5],
                      "sources": dict(Counter(s.source for s in sigs)),
@@ -161,7 +165,7 @@ def cluster(db: Session, today: date, run_id: int | None = None, label: bool = T
         r["rank"] = rank
 
     if label:
-        _label(rows[:TOP_N + 10], old)
+        _label(rows[:TOP_N + 10], {} if relabel_all else old)
 
     # Write: upsert groups, re-point questions, clear ranks of groups that vanished.
     for g in old.values():
@@ -197,7 +201,10 @@ def _label(rows: list[dict], old: dict) -> None:
         try:
             out = llm.gemini_json(
                 "For each group of similar shopper questions, write the one question that best represents the "
-                "group, in plain English, under 15 words, as a shopper would ask it. No brand names.\n\n" + prompt,
+                "group, in plain English, under 15 words, as a shopper would ask it. Be SPECIFIC: keep the "
+                "ingredient, product type or situation the questions share (e.g. minoxidil, redensyl, rosemary "
+                "oil, biotin, dandruff, postpartum, hard water, shampoo, serum). Never generalise them to "
+                "'hair treatments' or 'products'. No brand names.\n\n" + prompt,
                 LABEL_SCHEMA)
         except llm.LLMError:
             continue  # keep the central member as the label

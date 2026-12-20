@@ -48,8 +48,15 @@ FORUMS = ("reddit.com", "quora.com", "mouthshut.com", "indusladies.com", "babyce
 
 
 def is_discussion(url: str) -> bool:
-    host = urlsplit(url).netloc.lower()
-    return any(host == f or host.endswith("." + f) for f in FORUMS)
+    """A real thread: a Reddit post (/comments/), a Quora question or forum page with a path.
+    A subreddit's or Quora space's front page is not a discussion."""
+    p = urlsplit(url)
+    host, path = p.netloc.lower(), p.path.strip("/")
+    if not any(host == f or host.endswith("." + f) for f in FORUMS):
+        return False
+    if "reddit.com" in host:
+        return "/comments/" in p.path
+    return bool(path)
 
 
 def source_of(url: str) -> str:

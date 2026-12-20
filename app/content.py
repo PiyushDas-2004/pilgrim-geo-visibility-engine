@@ -67,7 +67,7 @@ DRAFT_RULES = """Rules for the draft:
 - 450-700 words. Markdown only."""
 
 
-def _signals_for(db: Session, key: str, limit: int = 6) -> list[Signal]:
+def _signals_for(db: Session, key: str, limit: int = 8) -> list[Signal]:
     return db.scalars(select(Signal).join(Question, Question.signal_id == Signal.id)
                       .where(Question.group_key == key).order_by(Signal.posted_at.desc().nulls_last()).limit(limit)).all()
 
@@ -113,9 +113,14 @@ def draft(db: Session, p: dict, run_id: int | None) -> ContentDraft:
     g: QuestionGroup = p["group"]
     sigs = _signals_for(db, g.key)
     phrasings = "\n".join(f"- \"{(s.title if s.source in ('reddit', 'quora', 'web', 'paa') else s.text)[:200]}\" ({s.url})" for s in sigs)
-    links = [s.url for s in sigs if s.source != "paa"][:5] or g.example_urls[:5]
+    # Cite threads by their own titles, Reddit/Quora first; YouTube comments by video title.
+    order = {"reddit": 0, "quora": 1, "web": 2, "youtube": 3}
+    cited = sorted([s for s in sigs if s.source != "paa"], key=lambda s: order.get(s.source, 5))[:5]
+    links = [s.url for s in cited] or g.example_urls[:5]
+    link_lines = [f"- [{(s.title or 'Thread')[:90]}{' (YouTube comment)' if s.source == 'youtube' else ''}]({s.url})" for s in cited] \
+        or [f"- {u}" for u in links]
     prompt = (f"Write a {p['kind']} for Pilgrim's website answering this real shopper question:\n\"{g.label}\"\n\n"
-              f"How people actually ask it:\n{phrasings}\n\nThread links to cite:\n" + "\n".join(links) +
+              f"How people actually ask it:\n{phrasings}\n\nThread links to cite (use these markdown links as given):\n" + "\n".join(link_lines) +
               f"\n\nPilgrim product that fits: {p['product']} ({PILGRIM_PAGES[p['product']]})\n\n{DRAFT_RULES}")
     out = llm.gemini_json(prompt, DRAFT_SCHEMA, temperature=0.6)
     body, issues = out["body_markdown"], check_claims(out["body_markdown"] + " " + out["title"])
