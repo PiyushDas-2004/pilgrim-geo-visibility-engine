@@ -53,7 +53,8 @@ def collect_search(db: Session, run_id: int) -> dict:
     now = datetime.utcnow()
     seen = new = 0
     for q in SIGNAL_QUERIES[: config.settings.serper_queries_per_run]:
-        found = serper.collect(q, now)
+        # Thread searches get a second page (1 more credit); see config budgets.
+        found = serper.collect(q, now, pages=2 if q.startswith("site:") else 1)
         seen += len(found)
         new += store(db, found, run_id)
     return {"seen": seen, "new": new}

@@ -157,3 +157,16 @@ def test_blocked_draft_is_never_exported(db, tmp_path, monkeypatch):
     out = content.write_drafts(db, run_id=1)
     assert out["blocked"] == 3
     assert export.content_files(db, tmp_path / "content") == 0
+
+
+def test_google_redirect_resolves_to_thread_without_following(monkeypatch):
+    import httpx
+    calls = []
+
+    def fake_get(url, follow_redirects=True, timeout=None):
+        calls.append((url, follow_redirects))
+        return httpx.Response(302, headers={"location": "https://www.reddit.com/r/IndianSkincareAddicts/comments/abc/x/"})
+    monkeypatch.setattr(serper.httpx, "get", fake_get)
+    assert serper.resolve_google_redirect("https://www.google.com/goto?url=XYZ").startswith("https://www.reddit.com/r/")
+    assert calls == [("https://www.google.com/goto?url=XYZ", False)]
+    assert serper.resolve_google_redirect("https://www.reddit.com/r/a") == "https://www.reddit.com/r/a"

@@ -88,13 +88,28 @@ def parse_date(value: str | None, today: datetime) -> datetime | None:
     return None
 
 
-def search(query: str) -> dict:
+def resolve_google_redirect(link: str) -> str:
+    """Google's "discussions" results link to google.com/goto?url=<encrypted>. Google answers
+    with a redirect whose Location header is the real thread URL; we read that header only,
+    without following it (so we never request the thread itself)."""
+    if "google.com/goto" not in link and "google.com/url" not in link:
+        return link
+    try:
+        r = httpx.get(link, follow_redirects=False, timeout=15)
+    except httpx.HTTPError:
+        return ""
+    return r.headers.get("location", "") if r.status_code in (301, 302, 303, 307, 308) else ""
+
+
+def search(query: str, page: int = 1) -> dict:
     """10 results (the free plan's maximum per query). No date filter on purpose: Google's
     "past year" filter strips the post dates we need for recency; ranking weights recency instead."""
     key = config.settings.serper_api_key
     if not key:
         raise SerperError("SERPER_API_KEY is not set")
     body = {"q": query, "gl": "in", "hl": "en"}
+    if page > 1:
+        body["page"] = page
     try:
         r = httpx.post(URL, json=body, headers={"X-API-KEY": key}, timeout=30)
     except httpx.HTTPError as e:
@@ -108,11 +123,17 @@ def search(query: str) -> dict:
     return r.json()
 
 
-def collect(query: str, today: datetime) -> list[Found]:
-    data = search(query)
+def collect(query: str, today: datetime, pages: int = 1) -> list[Found]:
+    organic, paa = [], []
+    for page in range(1, pages + 1):
+        data = search(query, page)
+        organic += data.get("organic", []) or []
+        paa += data.get("peopleAlsoAsk", []) or []
+        if len(data.get("organic", []) or []) < 10:
+            break
     out: list[Found] = []
-    for o in data.get("organic", []) or []:
-        link = o.get("link") or ""
+    for o in organic:
+        link = resolve_google_redirect(o.get("link") or "")
         # Keep only real discussion threads people wrote: articles and shop pages are not signals,
         # and google.com/goto links are encrypted redirects we can't turn into a stable thread link.
         if not link or not is_discussion(link):
@@ -121,7 +142,7 @@ def collect(query: str, today: datetime) -> list[Found]:
         out.append(Found(source=source_of(url), external_id=url, url=url, title=o.get("title", "").strip(),
                          text=(o.get("snippet") or "").strip(), community=community_of(url),
                          posted_at=parse_date(o.get("date"), today), query=query))
-    for q in data.get("peopleAlsoAsk", []) or []:
+    for q in paa:
         question = (q.get("question") or "").strip()
         if not question:
             continue
