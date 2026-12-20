@@ -44,7 +44,7 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
 | Models measured | **Gemini 3.5 Flash-Lite** and **Gemini 3.5 Flash** (no web), and **Flash-Lite + Google results** (search-grounded). Gemma 4 31B is supported but off by default. | Groq (Llama), Gemma 4, OpenRouter, Perplexity (paid), Gemini search grounding | Groq's sign-up failed for us. Gemma 4 returned 503 "high demand" on every attempt on 20 Dec. The full Flash model answers differently from Flash-Lite (other brands, more detail). Gemini's own search grounding is paid-only on new keys, so feeding the top 6 Google results to Gemini and having it cite them is how AI search engines work, and it tells us exactly which sources get cited. |
 | Stability | 24 fixed questions; Flash-Lite 3 samples, Flash 2, grounded 1. A brand counts for a question when most samples name it. "Agreement" is reported. | One answer per question | Single answers are noise. Published practice (repeated-query audits) samples each prompt several times and reports uncertainty. |
 | Brand detection | Code, word-boundary aliases; case-sensitive for Minimalist, Plum and WOW; untracked brands listed separately | Asking the model "did you mention X?" | Deterministic and testable. "A minimalist routine" and "plum oil" don't count. |
-| Grouping | Gemini rewrites each post as one question; embeddings plus agglomerative clustering | Keywords or topic models; letting an LLM group everything | Groups by meaning, gives the same result for the same inputs, and stays cheap (embeddings are batched and cached). |
+| Grouping | Gemini rewrites each post as one question; embeddings plus agglomerative clustering (**complete linkage, cosine 0.12**, tuned on the real data, see §5) | Keywords or topic models; letting an LLM group everything | Groups by meaning, gives the same result for the same inputs, and stays cheap (embeddings are batched and cached). |
 | Stable groups | A new cluster keeps an old group's id when their centroids are at least 0.88 similar | New ids every week | Trends and links survive weekly runs. |
 | Ranking | Σ 0.5^(age/90 days); groups seen more than once rank first | Raw counts | The brief asks for "how often **and** how recently". |
 | No duplicates | Signals unique by (source, id); share-of-voice rows unique by (run_date, model, brand); a same-day rerun replaces its own answers | Append everything | "A second run adds new data instead of duplicating old data." |
@@ -76,12 +76,47 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
   - **Gemma 4 returned 503 "high demand" and then timeouts**, about 3 minutes per failed answer. With 48 answers that would have blown the 60-minute job limit. Added a circuit breaker: two fully failed questions in a row skip the model for that run, and the run records why. Skipped questions aren't counted, so they can't read as "Pilgrim not mentioned".
   - **Cancelling a job left its run marked "running".** The next run now closes it as "interrupted".
 
+  - **Grouping put all 364 questions in one group.** In one narrow category every question is close: the median cosine distance was 0.17. Average linkage at 0.30 chained everything together. I measured several settings on the real embeddings and chose **complete linkage at 0.12**: 93 groups, 61 recurring, the largest 16. Then I checked by reading the members that each group is one question (e.g. "Is redensyl better than minoxidil?", "Which rosemary oil is good?").
+  - **The AI's group labels were too general.** It turned "minoxidil side effects" into "side effects of hair growth treatments", because the prompt said "no brand names". The prompt now says to keep the ingredient, product type or situation.
+  - **Some questions stayed in Hinglish.** They're detected, deleted and re-extracted with an English-only instruction (17 redone).
+  - **Example links included front pages:** a subreddit or a Quora space instead of a thread. Only real threads count now (Reddit `/comments/`), with Reddit and Quora shown before YouTube.
+  - **"google.com" was the top cited source,** because the grounded model's results were Google redirect links. They're resolved now.
+  - **Gemma 4 and, at night, Gemini 3.5 Flash returned 503.** The circuit breaker skipped them. A model has to answer at least half the questions to be reported, after an early "Gemma 1/1" row looked like a perfect score.
+- **Reading the drafts as a brand team would:**
+  - **One draft was blocked by mistake:** "price does not *guarantee* results" is advice, not a promise. The claim check now ignores negated phrasing.
+  - **One draft named Parachute, Pantene and Plix** from YouTube comments. Pilgrim's copy now can't name any other brand; the source list may.
+  - **One compared Redensyl's safety with minoxidil** ("less likely to cause dependency"). Safety comparisons and advice about prescription medicines are now blocked; the draft says to ask a dermatologist instead.
+  - **The model mangled the Pilgrim product URL** (`…-ananything-…`) and **invented a YouTube link.** Pilgrim links are forced to the verified page, and any link that isn't a real source keeps its text but loses the link.
+  - **One draft came back as a single paragraph.** Headings and lists are put back on their own lines.
+  - **A blocked draft left its slot to an older, overlapping draft.** Now the next candidate question fills the slot, and the export uses only the latest run's drafts.
+
 ## 6. What's missing or fragile, and next steps
 
 - **Reddit coverage depends on Google's index.** It's recent but not complete. The next step is to apply for Reddit Data API access and add it as a source.
 - **The "AI search" model approximates AI Overviews and Perplexity** with the top Google results. Paid APIs, such as Perplexity or SerpApi's AI Overview, would measure those engines directly.
 - **Instagram reels and comments** are a big part of the Indian hair-care conversation and aren't covered. The Instagram Graph API only reads the brand's own account.
 - **Drafts need a human check** for product facts. They're marked "draft for review".
+- **Brand names outside the lists** (`OTHER_BRANDS`) can still slip into a draft. The list grows with what the data shows; a named-entity check would be the next step.
+- **The free model capacity is uneven.** Gemma and Gemini 3.5 Flash were overloaded for hours. A paid key, or a second provider, would keep every model in every run.
+
+## 6a. Results so far
+
+| | 20 Dec | 21 Dec |
+| --- | --- | --- |
+| Posts collected (cumulative) | 364 (126 Reddit, 25 Quora, 213 YouTube), then +58 on the same-day rerun (95 search results seen, 32 new) | 477 (182 Reddit, 47 Quora, 248 YouTube): +55 new (155 search results seen, 46 new) |
+| Question groups | 93 (61 recurring) | 96 (65 recurring) |
+| Pilgrim in Gemini 3.5 Flash-Lite answers | 6/24 (Mamaearth 12, Minimalist 10, Plum 6) | 8/24 (Mamaearth 9, Minimalist 9, Plum 7) |
+| Pilgrim in Flash-Lite + Google results | 2/24 (Mamaearth 6) | 4/24 (Mamaearth 6, Minimalist 4) |
+
+**Top questions** (21 Dec):
+- What is the best treatment for severe hair fall and dandruff?
+- What are the side effects of using minoxidil?
+- Is redensyl better than minoxidil?
+- Does rosemary oil or shampoo actually help?
+
+**Sites the AI search answer cites most:** amazon.in, nykaa.com, traya.health and purplle.com. Unresolved google.com redirects are left out; those are fixed from the next run. Product listings and brand blogs matter more than Reddit.
+
+**What this means for Pilgrim:** two days isn't a trend yet. Still, the gap is clear: with Google results in front of it, the model names Pilgrim in a sixth of answers, and the top questions are about minoxidil and redensyl, where Pilgrim has a product. That's what the three drafts target: Redensyl vs minoxidil, choosing a Redensyl serum, and rosemary shampoos.
 
 ## 7. Rough running cost
 
