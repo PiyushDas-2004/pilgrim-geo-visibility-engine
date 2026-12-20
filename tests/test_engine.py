@@ -295,3 +295,12 @@ def test_duplicate_groups_merge_into_the_bigger_one(db, monkeypatch):
     assert {g.key for g in after} <= set(before)            # the survivor keeps an existing key
     from app.models import Question
     assert len({q.group_key for q in db.query(Question).all()}) == 3   # members re-pointed
+
+
+def test_cited_titles_and_questions_are_not_claims():
+    t = ("Many ask for [Any dermatologist recommended hair serum?](https://www.reddit.com/r/a/comments/1) and "
+         "[Minimalist vs Man Matters serum](https://www.reddit.com/r/a/comments/2).\n\n"
+         "**Will rosemary shampoo stop hair fall completely?** Cosmetic products support the scalp.")
+    assert content.check_claims(t) == []
+    assert content.check_claims("Our serum is dermatologist recommended.")      # our own claim still blocked
+    assert content.check_claims("This shampoo will stop hair fall completely.")

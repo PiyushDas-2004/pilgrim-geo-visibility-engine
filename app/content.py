@@ -45,16 +45,23 @@ def check_claims(text: str) -> list[dict]:
     text = text or ""
     # Pilgrim's own copy must not name or recommend other brands (the source list at the end may).
     body = re.split(r"\n#+\s*Sources from the community", text, flags=re.I)[0]
+    links = re.findall(r"https?://(?:www\.)?discoverpilgrim\.com/[^\s)\]]*", body)
+    # Link text is the title of a real thread we cite ("Any dermatologist recommended serum?"), not our claim.
+    body = re.sub(r"\[([^\]]*)\]\((https?://[^)\s]+)\)", " ", body)
+    text = body
     named = [b for b in brands_in(body) if b != "Pilgrim"] + other_brands_in(body)
     if named:
         issues.append({"rule": "names another brand", "excerpt": ", ".join(named)})
-    for link in re.findall(r"https?://(?:www\.)?discoverpilgrim\.com/[^\s)\]]*", body):
+    for link in links:
         if link.rstrip("/.") not in PILGRIM_PAGES.values():
             issues.append({"rule": "Pilgrim link not in the verified product list", "excerpt": link})
     for pat, why in CLAIMS:
         for m in pat.finditer(text):
             if why in _NEGATABLE and _NEGATED.search(text[max(0, m.start() - 60):m.start()]):
                 continue  # "price does not guarantee results", "no serum can cure hair loss"
+            end = re.search(r"[.!?\n]", text[m.end():])
+            if why in _NEGATABLE and end and text[m.end() + end.start()] == "?":
+                continue  # a shopper's question used as a heading: "Will it stop hair fall completely?"
             s = max(0, m.start() - 40)
             issues.append({"rule": why, "excerpt": text[s:m.end() + 40].replace("\n", " ")})
             break

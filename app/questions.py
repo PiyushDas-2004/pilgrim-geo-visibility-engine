@@ -204,10 +204,12 @@ def merge_duplicates(rows: list[dict], top: int = TOP_N + 10) -> list[dict]:
     listing = "\n".join(f"{r['key']}: {r.get('label') or r['central']}" for r in head)
     try:
         out = llm.gemini_json(
-            "These are question groups from shoppers. List the sets of groups that ask the SAME thing, i.e. "
-            "a single FAQ answer would fully answer all of them. Be strict: different products, ingredients, "
-            "problems or angles (e.g. side effects vs. which brand to buy) are NOT the same. Only list sets of 2 "
-            "or more; return an empty list if none.\n\n" + listing, MERGE_SCHEMA, temperature=0.0)
+            "These are question groups from shoppers. List the sets of groups that ask the same thing, i.e. "
+            "one FAQ entry would answer all of them. Same: 'How should I dilute rosemary oil?' and 'Do I need to "
+            "mix rosemary oil with anything before applying?'; 'Which shampoo is best for dandruff?' and 'Can "
+            "you suggest a dandruff shampoo?'. Not the same: different ingredients, or different angles such as "
+            "side effects vs. which brand to buy vs. it isn't working. Only list sets of 2 or more.\n\n" + listing,
+            MERGE_SCHEMA, temperature=0.0)
     except llm.LLMError:
         return rows
     by_key = {r["key"]: r for r in rows}
