@@ -8,3 +8,6 @@ __pycache__/
 .pytest_cache/
 local_output/
 stability.db
+run_status.txt
+fail_test.db
+fail_output/

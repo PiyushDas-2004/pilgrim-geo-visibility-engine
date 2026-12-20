@@ -32,6 +32,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Run the pipeline
+        id: pipeline
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -39,6 +40,7 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: python -m app.pipeline run --trigger "${{ github.event_name == 'schedule' && 'schedule' || 'manual' }}" --skip "${{ github.event.inputs.skip }}"
       - name: Commit output/
+        if: always()
         run: |
           git config user.name "geo-visibility-bot"
           git config user.email "actions@users.noreply.github.com"
@@ -47,3 +49,11 @@ jobs:
           git commit -m "Weekly run $(date -u +%F): questions, share of voice, drafts"
           # Someone may have pushed while the run was going: rebase, then push (retry once).
           git pull --rebase origin main && git push || (sleep 5 && git pull --rebase origin main && git push)
+      - name: Fail visibly if any step failed
+        if: always()
+        run: |
+          # A partial run still commits what it has, but turns this job red so GitHub
+          # notifies the repo owner and the Actions tab shows it.
+          test -f run_status.txt || { echo "pipeline did not finish"; exit 1; }
+          cat run_status.txt
+          head -1 run_status.txt | grep -qx ok

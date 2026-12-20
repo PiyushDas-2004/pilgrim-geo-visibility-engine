@@ -9,6 +9,7 @@ share-of-voice rows are unique per (date, model, brand)."""
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import traceback
 from datetime import datetime, timedelta, timezone
@@ -29,24 +30,46 @@ def today_ist():
     return datetime.now(IST).date()
 
 
+def _existing(db: Session, found) -> set:
+    if not found:
+        return set()
+    return {(s, e) for s, e in db.execute(select(Signal.source, Signal.external_id).where(
+        Signal.external_id.in_([f.external_id[:300] for f in found])))}
+
+
+def _row(f, run_id: int) -> Signal:
+    return Signal(source=f.source, external_id=f.external_id[:300], url=f.url[:600], title=f.title[:2000],
+                  text=f.text[:4000], community=f.community[:120], posted_at=f.posted_at, query=f.query[:200],
+                  first_seen_run_id=run_id)
+
+
 def store(db: Session, found, run_id: int) -> int:
     """Insert signals that are new; existing (source, id) pairs are skipped, never duplicated."""
-    new = 0
-    existing = {(s, e) for s, e in db.execute(select(Signal.source, Signal.external_id).where(
-        Signal.external_id.in_([f.external_id for f in found])))} if found else set()
+    existing = _existing(db, found)
+    fresh, seen = [], set(existing)
     for f in found:
-        if (f.source, f.external_id) in existing:
-            continue
-        db.add(Signal(source=f.source, external_id=f.external_id[:300], url=f.url[:600], title=f.title[:2000],
-                      text=f.text[:4000], community=f.community[:120], posted_at=f.posted_at, query=f.query[:200],
-                      first_seen_run_id=run_id))
-        existing.add((f.source, f.external_id))
-        new += 1
+        k = (f.source, f.external_id[:300])
+        if k not in seen:
+            seen.add(k)
+            fresh.append(f)
+    db.add_all([_row(f, run_id) for f in fresh])
     try:
         db.commit()
-    except IntegrityError:  # a parallel run inserted the same row first
+        return len(fresh)
+    except IntegrityError:
+        # Another run inserted some of these between our check and our commit. Don't throw the
+        # whole batch away: insert row by row, each in its own savepoint, skipping only duplicates.
         db.rollback()
-    return new
+        new = 0
+        for f in fresh:
+            try:
+                with db.begin_nested():
+                    db.add(_row(f, run_id))
+                new += 1
+            except IntegrityError:
+                pass
+        db.commit()
+        return new
 
 
 def collect_search(db: Session, run_id: int) -> dict:
@@ -119,6 +142,12 @@ def run(trigger: str = "manual", skip: set[str] | None = None) -> Run:
         r.finished_at = datetime.utcnow()
         db.commit()
         print(f"run {r.id} {r.status}", flush=True)
+        # The scheduler reads this to turn a partial run red after committing what it has.
+        with open(os.environ.get("RUN_STATUS_FILE", "run_status.txt"), "w", encoding="utf-8") as f:
+            f.write(f"{r.status}\n")
+            for name, step in (r.steps or {}).items():
+                if step.get("status") != "ok":
+                    f.write(f"{name}: {step.get('detail')}\n")
         return r
 
 

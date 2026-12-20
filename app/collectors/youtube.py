@@ -53,7 +53,12 @@ def _get(path: str, params: dict) -> dict:
     if r.status_code == 403 and "commentsDisabled" in r.text:
         return {"items": []}
     if r.status_code in (400, 403):
-        reason = (r.json().get("error", {}).get("errors") or [{}])[0].get("reason", "") if r.text else ""
+        err = r.json().get("error", {}) if r.text else {}
+        reason = (err.get("errors") or [{}])[0].get("reason", "")
+        if "API key not valid" in err.get("message", "") or reason in ("keyInvalid", "keyExpired"):
+            raise YouTubeError("YouTube rejected the API key")
+        if reason in ("quotaExceeded", "dailyLimitExceeded"):
+            raise YouTubeError("YouTube daily quota used up; it resets at midnight Pacific time")
         raise YouTubeError(f"YouTube refused the request ({reason or r.status_code})")
     if r.status_code != 200:
         raise YouTubeError(f"YouTube HTTP {r.status_code}")
