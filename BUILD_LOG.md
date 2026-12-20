@@ -70,7 +70,11 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
 - **Groq:** sign-up failed, so the second model family became Gemma via the Gemini API.
 - **Pilgrim product links:** the 30 ml serum page that third-party sites link to returns 404. The product list was rebuilt from the live hair-care collection.
 - **Local model speed:** Gemma 4 E4B on Ollama took 162 seconds per 12 posts, so production extraction uses Gemini and Ollama stays for local tests.
-- *(First-run findings are added below once the run completes.)*
+- **First cloud run, 20 Dec:**
+  - **Collection worked:** 364 posts (126 Reddit threads, 25 Quora, 213 YouTube comments) became 312 questions.
+  - **Embeddings failed** with HTTP 429. The free tier counts each text in a 100-text batch as a request. Fixed with batches of 25, a pause between batches, and waiting out a 429.
+  - **Gemma 4 returned 503 "high demand" and then timeouts**, about 3 minutes per failed answer. With 48 answers that would have blown the 60-minute job limit. Added a circuit breaker: two fully failed questions in a row skip the model for that run, and the run records why. Skipped questions aren't counted, so they can't read as "Pilgrim not mentioned".
+  - **Cancelling a job left its run marked "running".** The next run now closes it as "interrupted".
 
 ## 6. What's missing or fragile, and next steps
 
