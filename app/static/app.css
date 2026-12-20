@@ -91,3 +91,7 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; }
 th { white-space: normal; }
 .bar { min-width: 40px; }
 @media (max-width: 1240px) { .hide-md { display: none; } }
+/* Phones: a single "1fr" column grows to its widest child; minmax(0, 1fr) keeps the page on screen. */
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); } }
+.page, .card, .grid > * { min-width: 0; }
+.answer, .head h1, .head .sub, td { overflow-wrap: anywhere; }
