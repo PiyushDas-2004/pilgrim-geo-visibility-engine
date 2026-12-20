@@ -95,3 +95,5 @@ th { white-space: normal; }
 @media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); } }
 .page, .card, .grid > * { min-width: 0; }
 .answer, .head h1, .head .sub, td { overflow-wrap: anywhere; }
+/* A grid item with auto margins sizes to its content; width:100% makes it follow the column. */
+.page { width: 100%; }
