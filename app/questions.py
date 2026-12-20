@@ -22,7 +22,7 @@ from sklearn.cluster import AgglomerativeClustering
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import llm
+from app import config, llm
 from app.models import Question, QuestionGroup, Signal
 
 HALF_LIFE_DAYS = 90
@@ -44,7 +44,9 @@ EXTRACT_SYSTEM = (
 )
 
 
-def extract_new(db: Session, batch: int = 40) -> dict:
+def extract_new(db: Session, batch: int | None = None) -> dict:
+    # Smaller batches for a local model (slower, smaller context), bigger for Gemini (fewer calls).
+    batch = batch or (12 if config.settings.llm_provider == "ollama" else 40)
     todo = db.scalars(select(Signal).where(~Signal.id.in_(select(Question.signal_id))).order_by(Signal.id)).all()
     made = kept = 0
     for i in range(0, len(todo), batch):

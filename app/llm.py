@@ -44,7 +44,8 @@ def _gemini_models() -> list[str]:
 
 def ollama_text(prompt: str, *, system: str = "", temperature: float = 0.7, json_schema: dict | None = None) -> str:
     s = config.settings
-    body = {"model": s.ollama_model, "stream": False, "options": {"temperature": temperature},
+    # Ollama defaults to a 4,096-token window, which silently cuts long batches: ask for 16k.
+    body = {"model": s.ollama_model, "stream": False, "options": {"temperature": temperature, "num_ctx": 16384},
             "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]}
     if json_schema:
         body["format"] = json_schema
