@@ -1,0 +1,91 @@
+# BUILD_LOG: Pilgrim GEO visibility engine
+
+## 1. The problem, and who it's for
+
+Shoppers increasingly ask ChatGPT, Gemini or Google's AI answers "best shampoo for hair fall in India?" instead of browsing. If Pilgrim isn't named in those answers, it loses the customer before any store visit.
+
+The user is **Pilgrim's brand and content team**: a few people who decide what to publish each month and need proof that it moves anything. Every Monday they need three answers:
+1. **What are people asking?** The real recurring questions in their own words, with links to the threads.
+2. **What should we write?** The few questions worth answering first, as drafts a brand team could publish.
+3. **Is it working?** How often Pilgrim is named in AI answers compared with Minimalist, Mamaearth, The Derma Co, Plum and WOW Skin Science, the trend week to week, and which sites the AI relies on.
+
+So this is a **weekly system**, not a report. It collects, groups, measures, drafts and commits its outputs every week by itself.
+
+## 2. How it works
+
+```
+ GitHub Actions (Mon 09:00 IST, or "Run workflow")
+        │  python -m app.pipeline run
+        ▼
+ ┌─────────────── pipeline (app/pipeline.py), each step recorded in runs.steps ───────────────┐
+ │ collect_search   Serper (Google index): site:reddit.com / site:quora.com thread searches    │
+ │                  → threads, unique by URL (Google redirect links resolved via header only)  │
+ │ collect_youtube  YouTube Data API: question-style comments on hair-fall videos              │
+ │ extract          Gemini: each post → one plain shopper question ("" if off-topic)           │
+ │ embed            Gemini embeddings (768-d), cached per question                             │
+ │ group_and_rank   agglomerative clustering (cosine) → groups with stable ids;                │
+ │                  score = Σ recency weights (half-life 90 d); Gemini names each group        │
+ │ share_of_voice   24 fixed buyer questions × models × samples; brands found by code          │
+ │                  models: Gemini (no web), Gemma 4 31B (no web), Gemini + Google results     │
+ │ content_drafts   pick 3 opportunities → drafts → medical-claim check (code) → one rewrite   │
+ │ export           output/questions.csv, output/share_of_voice.csv, output/content/*.md       │
+ └───────────────────────────────────────────────┬────────────────────────────────────────────┘
+                                                 ▼
+          Neon Postgres  ◄──── FastAPI dashboard on Render (read-only) + JSON API
+          git commit of output/ back to the repo (by the Action)
+```
+
+## 3. Key decisions
+
+| Decision | Choice | Considered | Why |
+| --- | --- | --- | --- |
+| Where questions come from | Serper (Google's index of Reddit and Quora threads) and the YouTube Data API | Reddit API; Reddit `.json`/`.rss`; Pushshift-style archives; scraping | Reddit's Responsible Builder Policy (Nov 2025) requires manual approval for new API apps, reportedly 2–4 weeks. Its public feeds answer 403 to scripts. Getting around that would break the brief's "official APIs only" rule, and archives aren't sanctioned by Reddit. Serper and YouTube are official APIs with free tiers, and every question still links to its thread. |
+| Google redirect links | Read the `Location` header of Google's redirect without following it | Drop those results | About half of Google's "discussions" results are `google.com/goto` links. The header gives the real thread URL without ever requesting the thread. |
+| Models measured | Gemini 3.5 Flash-Lite, Gemma 4 31B (an open model family, same free key), and **Gemini + Google results** | Groq (Llama), OpenRouter, Perplexity (paid), Gemini search grounding | Groq's sign-up failed for us. Gemini's own search grounding is paid-only on new keys. Feeding the top 6 Google results to Gemini and having it cite them is how AI search engines work, and it tells us exactly which sources get cited. |
+| Stability | 24 fixed questions; Gemini 3 samples, Gemma 2, grounded 1. A brand counts for a question when most samples name it. "Agreement" is reported. | One answer per question | Single answers are noise. Published practice (repeated-query audits) samples each prompt several times and reports uncertainty. |
+| Brand detection | Code, word-boundary aliases; case-sensitive for Minimalist, Plum and WOW; untracked brands listed separately | Asking the model "did you mention X?" | Deterministic and testable. "A minimalist routine" and "plum oil" don't count. |
+| Grouping | Gemini rewrites each post as one question; embeddings plus agglomerative clustering | Keywords or topic models; letting an LLM group everything | Groups by meaning, gives the same result for the same inputs, and stays cheap (embeddings are batched and cached). |
+| Stable groups | A new cluster keeps an old group's id when their centroids are at least 0.88 similar | New ids every week | Trends and links survive weekly runs. |
+| Ranking | Σ 0.5^(age/90 days); groups seen more than once rank first | Raw counts | The brief asks for "how often **and** how recently". |
+| No duplicates | Signals unique by (source, id); share-of-voice rows unique by (run_date, model, brand); a same-day rerun replaces its own answers | Append everything | "A second run adds new data instead of duplicating old data." |
+| Content | Gemini picks 3 opportunities where Pilgrim has a real matching product and is rarely named; drafts link the source threads and a live Pilgrim product page; a code check blocks medical claims, with one rewrite allowed | Free-form generation | The brief forbids medical claims, and a brand team needs drafts it can publish. |
+| Schedule | GitHub Actions cron; `concurrency` stops two runs at once | Render cron or cron-job.org hitting an endpoint | Free, runs with nothing open, and commits `output/` to the repo. |
+| Dashboard | FastAPI on Render (free, can sleep) reading Neon | A static report | Meets "live dashboard". Sleeping doesn't affect the weekly job. |
+
+## 4. Cases handled
+
+- **A second run doesn't duplicate.** Posts already seen are skipped (unique constraint plus a pre-check), and share-of-voice rows for the same date are replaced, not appended. Tested in `test_second_run_adds_only_new_signals` and `test_sov_majority_and_rerun_replaces_same_day`.
+- **Group ids are stable** across weeks, and a group that grows moves up. Tested in `test_groups_are_distinct_ranked_and_keep_their_keys`.
+- **A source fails** (Serper credits run out, YouTube quota is used up, a model returns 503): that step is marked failed, the run becomes "partial", and the other steps still run. A failed answer isn't counted in `total_questions`, so it never counts as "not mentioned". Tested in `test_sov_counts_errors_without_counting_the_question`.
+- **Medical claims** ("cures", "regrows", "stops hair fall", "clinically proven", timed results, disease names) are blocked, and a blocked draft is never exported. Tested in `test_claim_check_blocks_medical_claims_only` and `test_blocked_draft_is_never_exported`.
+- **False brand matches** ("minimalist routine", "plum oil", "wow") aren't counted, and no buyer question names a tracked brand, so the prompts don't prime anyone.
+- **Thinking models:** Gemma's reasoning comes back marked as "thought" and is dropped, so it can't add a brand mention.
+- **Free-plan limits:** Serper free allows 10 results a query (so 2 pages for thread searches), and Google's "past year" filter strips post dates, so it isn't used.
+- **Ollama's 4k context** silently cut long batches, so local runs ask for 16k and use smaller batches.
+
+## 5. What didn't work, and where I corrected the AI
+
+- **Reddit API:** the first plan assumed a Reddit app. Checked on 20 Dec 2026, Reddit requires approval for new apps and its public endpoints return 403. The plan switched to Serper and YouTube.
+- **Gemini search grounding:** Gemini 2.x is "no longer available to new users" and grounding on 3.x is paid, so the grounded model became "Google results via Serper, then Gemini".
+- **Groq:** sign-up failed, so the second model family became Gemma via the Gemini API.
+- **Pilgrim product links:** the 30 ml serum page that third-party sites link to returns 404. The product list was rebuilt from the live hair-care collection.
+- **Local model speed:** Gemma 4 E4B on Ollama took 162 seconds per 12 posts, so production extraction uses Gemini and Ollama stays for local tests.
+- *(First-run findings are added below once the run completes.)*
+
+## 6. What's missing or fragile, and next steps
+
+- **Reddit coverage depends on Google's index.** It's recent but not complete. The next step is to apply for Reddit Data API access and add it as a source.
+- **The "AI search" model approximates AI Overviews and Perplexity** with the top Google results. Paid APIs, such as Perplexity or SerpApi's AI Overview, would measure those engines directly.
+- **Instagram reels and comments** are a big part of the Indian hair-care conversation and aren't covered. The Instagram Graph API only reads the brand's own account.
+- **Drafts need a human check** for product facts. They're marked "draft for review".
+
+## 7. Rough running cost
+
+- **₹0 a month** on free tiers.
+- **Each weekly run uses:**
+  - Serper: about 70 of the 2,500 free credits, so the free credits last about 35 weeks; the paid plan after that is about $50 for 50k.
+  - YouTube: about 620 of the 10,000 free units a day.
+  - Gemini and Gemma: about 170 calls a run, well within the free daily limits.
+  - GitHub Actions: about 25 minutes, within the free tier.
+  - Neon: well under the 0.5 GB free storage.
+- **On paid tiers,** the Gemini calls would cost about $0.05 a run.
