@@ -1,0 +1,49 @@
+name: Weekly GEO run
+
+# Runs by itself every Monday at 03:30 UTC (09:00 IST). "Run workflow" on the
+# Actions tab starts one by hand. Results go to Postgres (the dashboard reads
+# it) and the required files under output/ are committed back to the repo.
+on:
+  schedule:
+    - cron: "30 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      skip:
+        description: "Steps to skip (comma separated: collect, sov, content)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: geo-run          # never two runs at once
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run the pipeline
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: python -m app.pipeline run --trigger "${{ github.event_name == 'schedule' && 'schedule' || 'manual' }}" --skip "${{ github.event.inputs.skip }}"
+      - name: Commit output/
+        run: |
+          git config user.name "geo-visibility-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add output
+          if git diff --cached --quiet; then echo "No changes in output/"; exit 0; fi
+          git commit -m "Weekly run $(date -u +%F): questions, share of voice, drafts"
+          git push

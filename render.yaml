@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: pilgrim-geo-visibility
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.web:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: RUN_SECRET
+        generateValue: true
+      - key: PYTHON_VERSION
+        value: 3.12.7
