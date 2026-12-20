@@ -56,7 +56,7 @@ Fill in `.env` before running the pipeline. Set `LLM_PROVIDER=ollama` to run ext
 
 | Service | Used for |
 | --- | --- |
-| Gemini API | Extraction, labels, drafts, embeddings, and two measured models (Gemini 3.5 Flash-Lite and Gemma 4 31B) |
+| Gemini API | Extraction, labels, drafts, embeddings, and the measured models (Gemini 3.5 Flash-Lite, Gemini 3.5 Flash; Gemma 4 optional) |
 | Serper | Google's index of Reddit and Quora threads, and grounding for the search-based model |
 | YouTube Data API | Question comments |
 | Neon | Postgres |
