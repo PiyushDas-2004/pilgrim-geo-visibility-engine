@@ -1,14 +1,26 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, status %}
 {% block title %}Content drafts{% endblock %}
+{% macro draft_table(items) %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Draft</th><th class="hide-sm">Type</th><th class="hide-sm">Created</th><th class="r">Status</th></tr></thead>
+  <tbody>{% for d in items %}{% set q = labels.get(d.group_key, '') %}<tr>
+    <td><a class="t-title" href="/content/{{ d.id }}">{{ d.title }}</a>{% if q and q|lower|trim('?') != d.title|lower|trim('?') %}<span class="t-sub">Answers: {{ q }}</span>{% endif %}</td>
+    <td class="hide-sm nowrap">{{ d.kind|upper if d.kind == 'faq' else d.kind|capitalize }}</td>
+    <td class="hide-sm nowrap muted">{{ d.created_at.strftime('%d %b %Y') }}</td>
+    <td class="r">{{ status(d.status) }}</td></tr>{% endfor %}</tbody></table></div>
+{% endmacro %}
 {% block content %}
-<div class="head"><div><h1>Content drafts</h1>
-  <p class="sub">Written for the top questions where Pilgrim is rarely in AI answers. Every draft is checked for medical claims; blocked drafts are never exported.</p></div></div>
-<section class="card">
-  {% if drafts %}<ul class="list">{% for d in drafts %}
-    <li><span class="tag">{{ d.kind }}</span><span class="grow"><a href="/content/{{ d.id }}"><b>{{ d.title }}</b></a>
-      <div class="meta">Answers: {{ labels.get(d.group_key, d.group_key) }} · {{ d.created_at.strftime('%d %b %Y') }}</div></span>
-      <span class="dot {{ d.status }}">{{ 'ready for review' if d.status == 'draft' else 'blocked: ' ~ (d.checks|length) ~ ' issue(s)' }}</span></li>
-  {% endfor %}</ul>
-  {% else %}<div class="empty">No drafts yet.</div>{% endif %}
+<div class="page-head"><div><h1>Content drafts</h1>
+  <p class="sub">Drafts for the questions where Pilgrim is rarely in AI answers and a Pilgrim product fits. Code checks every draft for medical claims, other brands and invented links; blocked drafts are never exported.</p></div></div>
+{% if current %}
+<section class="card flush">
+  <div class="card-head"><h2>Latest run</h2><span class="hint">Exported to <code>output/content/</code></span></div>
+  {{ draft_table(current) }}
 </section>
+{% if earlier %}<section class="card">
+  <details class="fold"><summary>{{ icon('chevron') }}<h2>Earlier drafts</h2><span class="hint">{{ earlier|length }}, including ones the claim check blocked</span></summary>
+  <div class="fold-body">{{ draft_table(earlier) }}</div></details>
+</section>{% endif %}
+{% else %}<section class="card"><div class="empty"><b>No drafts yet</b>Drafts appear after a run.</div></section>{% endif %}
 {% endblock %}

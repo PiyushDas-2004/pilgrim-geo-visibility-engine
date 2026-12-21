@@ -1,15 +1,19 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, status %}
 {% block title %}Runs{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Runs</h1>
-  <p class="sub">A GitHub Actions schedule starts a run every day at 12:17 IST. Each step is recorded; if one source fails, the rest still run.</p></div></div>
+<div class="page-head"><div><h1>Runs</h1>
+  <p class="sub">A GitHub Actions schedule starts a run every day at 12:17 IST. Each step is recorded; if one source fails, the rest still run and the job is marked failed so someone is told.</p></div></div>
 <section class="card">
   {% if runs %}<div class="table-wrap"><table>
-    <thead><tr><th>Run</th><th>Date</th><th>Trigger</th><th>Status</th><th>Steps</th></tr></thead>
-    <tbody>{% for r in runs %}<tr><td class="num">#{{ r.id }}</td><td class="nowrap">{{ r.started_at.strftime('%d %b %Y, %H:%M') }} UTC</td>
-      <td>{{ r.trigger }}</td><td><span class="dot {{ r.status }}">{{ r.status }}</span></td>
-      <td>{% for name, s in (r.steps or {}).items() %}<details><summary><span class="dot {{ s.status }}">{{ name }}</span></summary>
-        <div class="answer">{{ s.detail }}</div></details>{% endfor %}</td></tr>{% endfor %}</tbody></table></div>
-  {% else %}<div class="empty">No runs yet.</div>{% endif %}
+    <thead><tr><th>Run</th><th class="hide-sm">Started</th><th class="hide-sm">Trigger</th><th>Status</th><th>Steps</th></tr></thead>
+    <tbody>{% for r in runs %}<tr>
+      <td class="top"><b class="num" style="font-weight:550">#{{ r.id }}</b><span class="t-sub show-sm">{{ r.started_at.strftime('%d %b, %H:%M') }}</span></td>
+      <td class="top nowrap hide-sm">{{ r.started_at.strftime('%d %b %Y') }}<span class="t-sub">{{ r.started_at.strftime('%H:%M') }} UTC</span></td>
+      <td class="top hide-sm">{{ {'schedule': 'Scheduled', 'manual': 'Manual', 'test': 'Test', 'api': 'API'}.get(r.trigger, r.trigger|capitalize) }}</td>
+      <td class="top">{{ status(r.status) }}</td>
+      <td class="top">{% if r.steps %}<details class="disclose"><summary>{{ icon('chevron') }}{{ r.steps|length }} steps{% set bad = r.steps.values()|rejectattr('status', 'equalto', 'ok')|list %}{% if bad %} · {{ bad|length }} with issues{% endif %}</summary>
+        <ul class="checks" style="padding:6px 0 4px">{% for name, s in r.steps.items() %}<li class="{{ '' if s.status == 'ok' else 'bad' }}">{{ icon('check' if s.status == 'ok' else 'x') }}<span><b style="font-weight:550;color:var(--ink)">{{ name|replace('_', ' ')|capitalize }}</b> <span class="muted">· {{ s.detail|step_detail }}</span></span></li>{% endfor %}</ul></details>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty"><b>No runs yet</b></div>{% endif %}
 </section>
 {% endblock %}

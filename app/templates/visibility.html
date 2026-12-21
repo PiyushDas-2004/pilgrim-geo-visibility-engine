@@ -1,39 +1,61 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, delta, initials, model_tabs %}
 {% block title %}Share of voice{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Share of voice in AI answers</h1>
-  <p class="sub">{{ questions|length }} fixed buyer questions, asked repeatedly to each model. Brands are detected by code, not by the AI. <a class="link" href="/method">Method</a></p></div></div>
-
+<div class="page-head">
+  <div><h1>Share of voice</h1>
+    <p class="sub">{{ questions|length }} fixed buyer questions, asked several times to each model. A brand counts when most answers name it; brands are detected by code, not by the AI.</p></div>
+  {{ model_tabs(v, m, '/visibility') }}
+</div>
 {% if v.dates %}
-<section class="card">
-  <div class="card-head"><h2>Over time</h2><span class="small muted">{{ v.dates|length }} run{{ 's' if v.dates|length != 1 }}</span></div>
+<div class="grid g-main">
+  <section class="card">
+    <div class="card-head"><h2>Over time</h2><span class="hint">{{ MODEL_NAMES.get(m, m) }} · {{ v.dates|length }} run{{ 's' if v.dates|length != 1 }}</span></div>
+    <div class="chart-box hide-sm">{{ line_chart(v, m, h=280) }}</div><div class="chart-box show-sm">{{ line_chart(v, m, w=340, h=230) }}</div>
+    <div class="legend"><span><i class="us"></i>Pilgrim</span><span><i></i>Other tracked brands</span></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Sources cited</h2><span class="hint">With Google results</span></div>
+    {% if cites %}{% set top = cites[0][1] %}<div class="srcs">{% for d, n in cites %}
+      <div class="src"><img src="https://www.google.com/s2/favicons?domain={{ d|urlencode }}&sz=32" alt="" loading="lazy">
+        <span class="d">{{ d }}</span><div class="meter"><i style="width:{{ (100 * n / top)|round }}%"></i></div><span class="n num">{{ n }}</span></div>{% endfor %}</div>
+    {% else %}<div class="empty">No citations in this run.</div>{% endif %}
+  </section>
+</div>
+
+<section class="card flush">
+  <div class="card-head"><h2>Brand comparison</h2><span class="hint">{{ v.latest.strftime('%d %b %Y') }}</span></div>
   <div class="table-wrap"><table>
-    <thead><tr><th>Brand</th>{% for m in v.models %}<th>{{ MODEL_NAMES.get(m, m) }}</th>{% endfor %}</tr></thead>
-    <tbody>{% for b in TRACKED %}<tr class="{{ 'us' if b == 'Pilgrim' }}"><td><b>{{ b }}</b></td>
-      {% for m in v.models %}{% set r = v.table[b][m] if m in v.table[b] else none %}
-      <td>{% if r %}<span class="num">{{ r.answers_mentioning }}/{{ r.total_questions }}</span>
-        <span class="small muted"> · {{ (100 * r.sample_rate)|round|int }}% of samples · agreement {{ (100 * r.agreement)|round|int }}%</span>
-        {{ spark(v.series[(b, m)]) }}{% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
-  <p class="small muted" style="padding:10px 16px">"Agreement" is the share of questions where every repeated sample agreed on whether the brand was named: higher means a more stable number.</p>
+    <thead><tr><th>#</th><th>Brand</th><th>Share of voice</th><th class="r hide-xs">Questions</th><th class="r hide-sm">Answers naming it</th><th class="r hide-sm" title="Share of questions where every repeated answer agreed">Stability</th><th class="r">Change</th></tr></thead>
+    <tbody>{% for r in rows %}<tr class="{{ 'us' if r.brand == 'Pilgrim' }}">
+      <td class="num faint">{{ r.rank or '' }}</td>
+      <td><span style="display:flex;align-items:center;gap:10px"><span class="avatar hide-xs {{ 'us' if r.brand == 'Pilgrim' }}">{{ initials(r.brand) }}</span><b style="font-weight:550">{{ r.brand }}</b></span></td>
+      <td>{% if r.row %}<div class="cell-meter"><div class="meter"><i style="width:{{ (100 * r.share)|round }}%"></i></div><b class="num">{{ (100 * r.share)|round|int }}%</b></div>{% else %}—{% endif %}</td>
+      <td class="r num hide-xs">{% if r.row %}{{ r.row.answers_mentioning }}/{{ r.row.total_questions }}{% else %}—{% endif %}</td>
+      <td class="r num hide-sm">{% if r.row %}{{ (100 * r.row.sample_rate)|round|int }}%{% else %}—{% endif %}</td>
+      <td class="r num hide-sm">{% if r.row %}{{ (100 * r.row.agreement)|round|int }}%{% else %}—{% endif %}</td>
+      <td class="r">{{ delta(r.delta, r.prev_date) or '—' }}</td></tr>{% endfor %}</tbody></table></div>
 </section>
 
-<section class="card">
-  <div class="card-head"><h2>Every answer, {{ v.latest.strftime('%d %b %Y') }}</h2></div>
-  <ul class="list">{% for qid, q in questions %}{% set ans = by_q.get(qid, []) %}
-    <li><span class="tag num">{{ qid }}</span><span class="grow"><b>{{ q }}</b>
-      {% for a in ans %}<details><summary>{{ MODEL_NAMES.get(a.model, a.model) }} · sample {{ a.sample }} ·
-        {% if a.error %}<span class="dot failed">error</span>{% else %}{{ (a.brands or ['no tracked brand'])|join(', ') }}{% if a.other_brands %} · also: {{ a.other_brands|join(', ') }}{% endif %}{% endif %}</summary>
-        <div class="answer">{{ a.error or a.answer }}</div>
-        {% if a.citations %}<div class="small muted" style="margin-top:4px">Cited: {% for c in a.citations %}<a class="link" href="{{ c.url|httpurl }}" target="_blank" rel="noopener">{{ c.domain }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
-      </details>{% endfor %}</span></li>{% endfor %}</ul>
-</section>
-
-<section class="card">
-  <div class="card-head"><h2>Sources cited by the search-grounded model</h2></div>
-  {% if cites %}<ul class="list">{% for d, n in cites %}<li><span class="grow">{{ d }}</span><span class="num muted">{{ n }}</span></li>{% endfor %}</ul>
-  {% else %}<div class="empty">No citations in this run.</div>{% endif %}
+<section class="card flush">
+  <div class="card-head"><h2>Answers by question</h2><span class="hint">{{ MODEL_NAMES.get(m, m) }} · expand to read what the model said</span></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Buyer question</th><th class="hide-sm">Brands named</th></tr></thead>
+    <tbody>{% for qid, q in questions %}{% set ans = by_q.get(qid, [])|selectattr('model', 'equalto', m)|list %}
+      {% set named = [] %}{% for a in ans %}{% for b in (a.brands or []) %}{% if b not in named %}{% set _ = named.append(b) %}{% endif %}{% endfor %}{% endfor %}
+      <tr><td class="top num faint nowrap">{{ qid }}</td>
+        <td class="top"><span class="t-title">{{ q }}</span>
+          <div class="chips show-sm" style="margin-top:6px">{% for b in TRACKED if b in named %}<span class="chip {{ 'us' if b == 'Pilgrim' }}">{{ b }}</span>{% else %}<span class="chip none">No tracked brand</span>{% endfor %}</div>
+          {% if ans %}<details class="disclose"><summary>{{ icon('chevron') }}{{ ans|length }} answer{{ 's' if ans|length != 1 }}</summary>
+            {% for a in ans %}<div class="answer-head"><b style="color:var(--ink)">Answer {{ a.sample }}</b>
+              {% if a.error %}<span class="badge failed">Error</span>{% else %}<span>{{ (a.brands or ['No tracked brand'])|join(', ') }}{% if a.other_brands %} · also {{ a.other_brands|join(', ') }}{% endif %}</span>{% endif %}</div>
+              {% if a.error %}<div class="answer">{{ a.error }}</div>{% else %}<div class="answer md">{{ a.answer|md }}</div>{% endif %}
+              {% if a.citations %}<div class="small muted">Cited: {% for c in a.citations %}<a class="link" href="{{ c.url|httpurl }}" target="_blank" rel="noopener">{{ c.domain }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+            {% endfor %}</details>{% endif %}</td>
+        <td class="top hide-sm"><div class="chips">{% for b in TRACKED if b in named %}<span class="chip {{ 'us' if b == 'Pilgrim' }}">{{ b }}</span>{% else %}<span class="chip none">None</span>{% endfor %}</div></td></tr>
+    {% endfor %}</tbody></table></div>
 </section>
 {% else %}
-<section class="card"><div class="empty">No measurement yet.</div></section>
+<section class="card"><div class="empty"><b>No measurement yet</b>The first scheduled run fills this in.</div></section>
 {% endif %}
 {% endblock %}

@@ -33,10 +33,40 @@ def safe_markdown(text: str) -> Markup:
 
 
 templates.env.filters["md"] = safe_markdown
+
+
+def step_detail(d) -> str:
+    """Run step details are stored as dicts (or their text); show them as "questions 30 · drafts 3"."""
+    import ast
+    if isinstance(d, str) and d.startswith("{"):
+        try:
+            d = ast.literal_eval(d)
+        except (ValueError, SyntaxError):
+            return d
+    if isinstance(d, dict):
+        return " · ".join(f"{str(k).replace('_', ' ')} {v}" for k, v in d.items())
+    return "" if d is None else str(d)
+
+
+templates.env.filters["step_detail"] = step_detail
 # Only http(s) links ever reach an href, whatever ends up in the database.
 templates.env.filters["httpurl"] = lambda u: u if isinstance(u, str) and u.startswith(("https://", "http://")) else "#"
 MODEL_NAMES = {"gemini": "Gemini 3.5 Flash-Lite (no web)", "gemini-3.5-flash": "Gemini 3.5 Flash (no web)", "gemma-4-31b": "Gemma 4 31B (no web)", "gemini+search": "Gemini + Google results"}
-templates.env.globals.update(MODEL_NAMES=MODEL_NAMES, TRACKED=TRACKED)
+MODEL_SHORT = {"gemini": "Flash-Lite", "gemini-3.5-flash": "Flash", "gemma-4-31b": "Gemma 4", "gemini+search": "With Google results"}
+templates.env.globals.update(MODEL_NAMES=MODEL_NAMES, MODEL_SHORT=MODEL_SHORT, TRACKED=TRACKED)
+
+
+def _last_run():
+    """Pipeline status for the sidebar on every page."""
+    try:
+        with dbm.session_scope() as db:
+            r = db.scalars(select(Run).order_by(Run.id.desc())).first()
+            return r and {"status": r.status, "started_at": r.started_at, "trigger": r.trigger}
+    except Exception:
+        return None
+
+
+templates.env.globals["last_run"] = _last_run
 
 _running = threading.Lock()
 
@@ -79,6 +109,71 @@ def spark(points: list[tuple], w: int = 120, h: int = 28) -> str:
 
 templates.env.globals["spark"] = spark
 
+ACCENT, CONTEXT = "#257de0", "#c2c2c2"   # emphasis form: Pilgrim in the accent, competitors in context gray
+
+
+def pick_model(request: Request, v: dict) -> str | None:
+    m = request.query_params.get("model")
+    return m if m in v["models"] else (v["models"][0] if v["models"] else None)
+
+
+def brand_rows(v: dict, m: str | None) -> list[dict]:
+    """One row per tracked brand for a model: share on the latest run, change vs the run before, rank."""
+    rows = []
+    for b in TRACKED:
+        r = v["table"][b].get(m) if m else None
+        pts = v["series"].get((b, m), [])
+        share = (r.answers_mentioning / r.total_questions) if (r and r.total_questions) else None
+        prev = pts[-2][1] if len(pts) >= 2 else None
+        rows.append({"brand": b, "row": r, "share": share,
+                     "delta": None if share is None or prev is None else round(100 * (share - prev)),
+                     "prev_date": pts[-2][0] if len(pts) >= 2 else None})
+    rows.sort(key=lambda x: -(x["share"] if x["share"] is not None else -1))
+    for i, x in enumerate(rows, 1):
+        x["rank"] = i if x["share"] is not None else None
+    return rows
+
+
+def line_chart(v: dict, m: str | None, w: int = 640, h: int = 220) -> Markup:
+    """Share of voice over time: Pilgrim in the accent, the other brands as gray context lines.
+    Native <title> tooltips on every point; the brand table on the page is the table view."""
+    if not m or not v["dates"]:
+        return Markup("")
+    from html import escape
+    dates = v["dates"]
+    L, R, T, B = 40, 92, 12, 26
+    pw, ph = w - L - R, h - T - B
+    x = lambda i: L + (pw * i / (len(dates) - 1) if len(dates) > 1 else pw / 2)
+    y = lambda share: T + ph * (1 - share)
+    out = [f'<svg class="chart" viewBox="0 0 {w} {h}" role="img" aria-label="Share of voice over time, {escape(MODEL_NAMES.get(m, m))}">']
+    for t in (0, .25, .5, .75, 1):
+        out.append(f'<line class="grid{" base" if t == 0 else ""}" x1="{L}" x2="{L + pw}" y1="{y(t):.1f}" y2="{y(t):.1f}"/>'
+                   f'<text class="tick" x="{L - 8}" y="{y(t) + 4:.1f}" text-anchor="end">{int(t * 100)}%</text>')
+    for i, d in enumerate(dates):
+        anchor = "start" if (i == 0 and len(dates) > 1) else ("end" if i == len(dates) - 1 and len(dates) > 1 else "middle")
+        out.append(f'<text class="tick" x="{x(i):.1f}" y="{h - 6}" text-anchor="{anchor}">{d.strftime("%d %b")}</text>')
+    order = [b for b in TRACKED if b != "Pilgrim"] + ["Pilgrim"]          # Pilgrim drawn last, on top
+    for b in order:
+        pts = {d: s for d, s in v["series"].get((b, m), [])}
+        xy = [(x(i), y(pts[d]), d, pts[d]) for i, d in enumerate(dates) if d in pts]
+        if not xy:
+            continue
+        us = b == "Pilgrim"
+        col = ACCENT if us else CONTEXT
+        if len(xy) > 1:
+            out.append(f'<polyline class="{"us" if us else "ctx"}" stroke="{col}" points="{" ".join(f"{a:.1f},{c:.1f}" for a, c, _, _ in xy)}"/>')
+        for a, c, d, s in xy:
+            out.append(f'<circle class="pt{" us" if us else ""}" cx="{a:.1f}" cy="{c:.1f}" r="{4 if us else 3}" fill="{col}">'
+                       f'<title>{escape(b)} · {d.strftime("%d %b %Y")}: {round(100 * s)}%</title></circle>')
+        if us:
+            a, c, _, s = xy[-1]
+            out.append(f'<text class="end-label" x="{a + 10:.1f}" y="{c + 4:.1f}">Pilgrim {round(100 * s)}%</text>')
+    out.append("</svg>")
+    return Markup("".join(out))
+
+
+templates.env.globals["line_chart"] = line_chart
+
 
 @app.get("/", response_class=HTMLResponse)
 def overview(request: Request, db: Session = Depends(dbm.get_db)):
@@ -90,15 +185,24 @@ def overview(request: Request, db: Session = Depends(dbm.get_db)):
               "questions": db.scalar(select(func.count(Question.id)).where(Question.text != "")) or 0,
               "groups": db.scalar(select(func.count(QuestionGroup.id)).where(QuestionGroup.rank.is_not(None))) or 0,
               "runs": db.scalar(select(func.count(Run.id))) or 0}
-    cites = sov.citation_domains(db, v["latest"])[:10]
-    return templates.TemplateResponse(request, "overview.html", {"v": v, "groups": groups, "drafts": drafts,
-                                      "last_run": last_run, "counts": counts, "cites": cites})
+    cites = sov.citation_domains(db, v["latest"])[:8]
+    m = pick_model(request, v)
+    rows = brand_rows(v, m)
+    us = next((r for r in rows if r["brand"] == "Pilgrim"), None)
+    latest_run_id = db.scalar(select(func.max(ContentDraft.run_id)))
+    ready = db.scalar(select(func.count(ContentDraft.id)).where(ContentDraft.run_id == latest_run_id, ContentDraft.status == "draft")) or 0
+    blocked = db.scalar(select(func.count(ContentDraft.id)).where(ContentDraft.run_id == latest_run_id, ContentDraft.status == "blocked")) or 0
+    return templates.TemplateResponse(request, "overview.html", {"v": v, "groups": groups[:6], "drafts": drafts,
+                                      "counts": counts, "cites": cites, "m": m, "rows": rows,
+                                      "us": us, "ready": ready, "blocked": blocked})
 
 
 @app.get("/questions", response_class=HTMLResponse)
 def questions_page(request: Request, db: Session = Depends(dbm.get_db)):
-    groups = db.scalars(select(QuestionGroup).where(QuestionGroup.rank.is_not(None)).order_by(QuestionGroup.rank).limit(60)).all()
-    return templates.TemplateResponse(request, "questions.html", {"groups": groups})
+    groups = db.scalars(select(QuestionGroup).where(QuestionGroup.rank.is_not(None)).order_by(QuestionGroup.rank)).all()
+    total = db.scalar(select(func.count(Signal.id))) or 0
+    return templates.TemplateResponse(request, "questions.html", {"groups": groups, "total": total,
+                                      "top": max([g.mentions for g in groups] or [1])})
 
 
 @app.get("/questions/{key}", response_class=HTMLResponse)
@@ -121,15 +225,20 @@ def visibility_page(request: Request, db: Session = Depends(dbm.get_db)):
     by_q = defaultdict(list)
     for a in answers:
         by_q[a.question_id].append(a)
+    m = pick_model(request, v)
     return templates.TemplateResponse(request, "visibility.html", {"v": v, "by_q": by_q, "questions": BUYER_QUESTIONS,
-                                      "cites": sov.citation_domains(db, v["latest"])[:20]})
+                                      "cites": sov.citation_domains(db, v["latest"])[:12], "m": m,
+                                      "rows": brand_rows(v, m)})
 
 
 @app.get("/content", response_class=HTMLResponse)
 def content_page(request: Request, db: Session = Depends(dbm.get_db)):
     drafts = db.scalars(select(ContentDraft).order_by(ContentDraft.id.desc()).limit(30)).all()
     labels = {g.key: g.label for g in db.scalars(select(QuestionGroup))}
-    return templates.TemplateResponse(request, "content.html", {"drafts": drafts, "labels": labels})
+    latest = drafts[0].run_id if drafts else None
+    return templates.TemplateResponse(request, "content.html", {"labels": labels,
+                                      "current": [d for d in drafts if d.run_id == latest],
+                                      "earlier": [d for d in drafts if d.run_id != latest]})
 
 
 @app.get("/content/{draft_id}", response_class=HTMLResponse)

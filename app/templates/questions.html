@@ -1,20 +1,23 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, sources %}
 {% block title %}Questions{% endblock %}
 {% block content %}
-<div class="head"><div><h1>What people ask about hair fall</h1>
-  <p class="sub">Grouped by meaning, ranked by how often and how recently they come up (recency half-life 90 days). Recurring groups first.</p></div></div>
+<div class="page-head">
+  <div><h1>Questions</h1>
+    <p class="sub">What people ask about hair fall on Reddit, Quora and YouTube, grouped by meaning. Ranked by how often and how recently each comes up; recurring questions first.</p></div>
+  <div class="meta-row"><span><b class="num" style="color:var(--ink)">{{ groups|length }}</b> groups</span><span><b class="num" style="color:var(--ink)">{{ total }}</b> posts and comments</span></div>
+</div>
 <section class="card">
-  {% if groups %}
-  <div class="table-wrap"><table>
-    <thead><tr><th>#</th><th>Question</th><th class="right">Mentions</th><th>Latest</th><th class="hide-sm">Where</th><th class="hide-sm">Example</th></tr></thead>
-    <tbody>{% for g in groups %}
-      <tr><td class="num muted">{{ g.rank }}</td>
-        <td><a href="/questions/{{ g.key }}"><b>{{ g.label }}</b></a><div class="small muted">{{ g.key }}</div></td>
-        <td class="right num">{{ g.mentions }}</td>
-        <td class="nowrap">{{ g.latest_date.strftime('%d %b %Y') if g.latest_date else '—' }}</td>
-        <td class="hide-sm">{% for s, n in (g.sources or {}).items() %}<span class="tag">{{ s }} {{ n }}</span> {% endfor %}</td>
-        <td class="hide-sm">{% if g.example_urls %}<a class="link small" href="{{ g.example_urls[0]|httpurl }}" target="_blank" rel="noopener">open</a>{% endif %}</td></tr>
-    {% endfor %}</tbody></table></div>
-  {% else %}<div class="empty">No questions yet. They appear after the first run.</div>{% endif %}
+  {% if groups %}<div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Question</th><th class="hide-sm">Volume</th><th class="r">Mentions</th><th class="hide-sm hide-md">Sources</th><th class="hide-sm">Latest</th><th></th></tr></thead>
+    <tbody>{% for g in groups %}<tr>
+      <td class="num faint">{{ g.rank }}</td>
+      <td><a class="t-title" href="/questions/{{ g.key }}">{{ g.label }}</a></td>
+      <td class="hide-sm" style="width:130px"><div class="meter" style="margin:0"><i style="width:{{ (100 * g.mentions / top)|round }}%;background:var(--ink-4)"></i></div></td>
+      <td class="r num">{{ g.mentions }}</td>
+      <td class="hide-sm hide-md nowrap">{{ sources(g.sources) }}</td>
+      <td class="hide-sm nowrap muted">{{ g.latest_date.strftime('%d %b %Y') if g.latest_date else '—' }}</td>
+      <td class="r">{% if g.example_urls %}<a class="icon-link" href="{{ g.example_urls[0]|httpurl }}" target="_blank" rel="noopener" title="Open an example thread">{{ icon('external') }}</a>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty"><b>No questions yet</b>They appear after the first run.</div>{% endif %}
 </section>
 {% endblock %}

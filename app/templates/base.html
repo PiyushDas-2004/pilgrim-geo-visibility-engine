@@ -1,4 +1,4 @@
-<!doctype html>
+{% from "_ui.html" import icon %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -6,22 +6,29 @@
 <title>{% block title %}{% endblock %} · Pilgrim AI visibility</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/app.css?v=5">
+<link rel="stylesheet" href="/static/app.css?v=7">
 </head>
 <body>
-{% set p = request.url.path %}
+{% set p = request.url.path %}{% set lr = last_run() %}
 <div class="shell">
   <aside class="side">
-    <a class="logo" href="/"><i>P</i><span>Pilgrim<small>AI visibility · hair fall</small></span></a>
+    <a class="brand" href="/"><span class="brand-mark">P</span><span><b>Pilgrim</b><span>AI visibility · Hair fall</span></span></a>
     <nav class="nav">
-      <a href="/" class="{{ 'on' if p == '/' }}">Overview</a>
-      <a href="/visibility" class="{{ 'on' if p.startswith('/visibility') }}">Share of voice</a>
-      <a href="/questions" class="{{ 'on' if p.startswith('/questions') }}">Questions</a>
-      <a href="/content" class="{{ 'on' if p.startswith('/content') }}">Content drafts</a>
-      <a href="/runs" class="{{ 'on' if p.startswith('/runs') }}">Runs</a>
-      <a href="/method" class="{{ 'on' if p.startswith('/method') }}">Method</a>
+      <div class="nav-group"><div class="nav-label">Analyze</div>
+        <a href="/" class="{{ 'on' if p == '/' }}" title="Overview">{{ icon('overview') }}<span>Overview</span></a>
+        <a href="/visibility" class="{{ 'on' if p.startswith('/visibility') }}" title="Share of voice">{{ icon('chart') }}<span>Share of voice</span></a>
+        <a href="/questions" class="{{ 'on' if p.startswith('/questions') }}" title="Questions">{{ icon('question') }}<span>Questions</span></a></div>
+      <div class="nav-group"><div class="nav-label">Create</div>
+        <a href="/content" class="{{ 'on' if p.startswith('/content') }}" title="Content drafts">{{ icon('doc') }}<span>Content drafts</span></a></div>
+      <div class="nav-group"><div class="nav-label">System</div>
+        <a href="/runs" class="{{ 'on' if p.startswith('/runs') }}" title="Runs">{{ icon('runs') }}<span>Runs</span></a>
+        <a href="/method" class="{{ 'on' if p.startswith('/method') }}" title="Method">{{ icon('book') }}<span>Method</span></a></div>
     </nav>
-    <div class="side-foot">Runs by itself every day at 12:17 IST.<br>Data: Reddit, Quora &amp; forums via Google, YouTube.</div>
+    <div class="side-status">
+      {% if lr %}<b><span class="pulse {{ lr.status }}"></span>{{ {'ok': 'Pipeline healthy', 'partial': 'Last run partial', 'failed': 'Last run failed', 'running': 'Run in progress', 'interrupted': 'Last run interrupted'}.get(lr.status, lr.status) }}</b>
+      <span>Last run {{ lr.started_at.strftime('%d %b, %H:%M') }} UTC</span>{% else %}<b>No runs yet</b>{% endif %}
+      <span>Runs daily at 12:17 IST</span>
+    </div>
   </aside>
   <main class="page">{% block content %}{% endblock %}</main>
 </div>

@@ -1,10 +1,28 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, status %}
 {% block title %}{{ d.title }}{% endblock %}
 {% block content %}
-<div class="head"><div><p class="small muted"><a class="link" href="/content">Content drafts</a> · {{ d.kind }}</p>
-  <h1>{{ d.title }}</h1>
-  <p class="sub">Answers{% if g %} <a class="link" href="/questions/{{ g.key }}">{{ g.label }}</a> ({{ g.mentions }} mentions){% endif %} · <span class="dot {{ d.status }}">{{ 'passes the claim check' if d.status == 'draft' else 'blocked' }}</span></p></div></div>
-{% if d.checks %}<div class="banner warn"><b>Blocked by the claim check:</b>
-  {% for c in d.checks %}<div>{{ c.rule }}: "{{ c.excerpt }}"</div>{% endfor %}</div>{% endif %}
-<section class="card"><div class="card-body prose">{{ d.body|md }}</div></section>
+<div class="page-head"><div>
+  <div class="crumbs"><a href="/content">Content drafts</a>{{ icon('chevron') }}<span>{{ d.kind|upper if d.kind == 'faq' else d.kind|capitalize }}</span></div>
+  <h1>{{ d.title }}</h1></div>{{ status(d.status) }}</div>
+{% if d.checks %}<div class="callout">{{ icon('alert') }}<div><b>Blocked by the claim check</b>
+  {% for c in d.checks %}<div>{{ c.rule }}: “{{ c.excerpt }}”</div>{% endfor %}</div></div>{% endif %}
+<div class="grid g-doc">
+  <article class="card"><div class="prose">{{ d.body|md }}</div></article>
+  <aside class="card">
+    <div class="card-head"><h2>Details</h2></div>
+    <dl class="kv">
+      <dt>Status</dt><dd>{{ 'Ready for review' if d.status == 'draft' else 'Blocked' }}</dd>
+      <dt>Type</dt><dd>{{ d.kind|upper if d.kind == 'faq' else d.kind|capitalize }}</dd>
+      <dt>Answers</dt><dd>{% if g %}<a class="link" href="/questions/{{ g.key }}">{{ g.label }}</a> · {{ g.mentions }} mentions{% else %}{{ d.group_key }}{% endif %}</dd>
+      <dt>Created</dt><dd>{{ d.created_at.strftime('%d %b %Y, %H:%M') }} UTC</dd>
+      <dt>Length</dt><dd class="num">{{ d.body.split()|length }} words</dd>
+    </dl>
+    <div class="card-head" style="border-top:1px solid var(--line);padding-top:14px"><h2>Claim check</h2></div>
+    <ul class="checks">
+      {% if d.checks %}{% for c in d.checks %}<li class="bad">{{ icon('x') }}<span>{{ c.rule }}</span></li>{% endfor %}
+      {% else %}{% for t in ['No medical claims (cures, regrows, stops hair fall)', 'No competitor brand names', 'No advice about prescription medicines', 'Pilgrim links point to real product pages', 'Every other link is a real source'] %}<li>{{ icon('check') }}<span>{{ t }}</span></li>{% endfor %}{% endif %}
+    </ul>
+  </aside>
+</div>
 {% endblock %}

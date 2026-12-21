@@ -1,65 +1,72 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, status, delta, initials, model_tabs, sources %}
 {% block title %}Overview{% endblock %}
 {% block content %}
-<div class="head">
-  <div><h1>Is Pilgrim showing up in AI answers?</h1>
-    <p class="sub">Hair fall &amp; hair growth · {% if v.latest %}latest measurement {{ v.latest.strftime('%d %b %Y') }}{% else %}no measurement yet{% endif %}
-    {% if last_run %} · last run <span class="dot {{ last_run.status }}">{{ last_run.status }}</span>{% endif %}</p></div>
+<div class="page-head">
+  <div><h1>Overview</h1>
+    <p class="sub">How often AI assistants name Pilgrim when Indian shoppers ask about hair fall{% if v.latest %} · measured {{ v.latest.strftime('%d %b %Y') }}{% endif %}</p></div>
+  {{ model_tabs(v, m, '/') }}
 </div>
 
-<div class="card metrics">
-  {% for m in v.models %}
-  {% set r = v.table['Pilgrim'][m] if m in v.table['Pilgrim'] else none %}
-  <div class="metric"><span class="k">Pilgrim in {{ MODEL_NAMES.get(m, m) }}</span>
-    <span class="v num">{% if r %}{{ r.answers_mentioning }}/{{ r.total_questions }}{% else %}—{% endif %}</span>
-    <span class="small muted">{% if v.ranks[m] %}rank {{ v.ranks[m] }} of {{ TRACKED|length }} brands{% endif %}</span></div>
-  {% endfor %}
-  <div class="metric"><span class="k">Questions tracked</span><span class="v num">{{ counts.groups }}</span>
-    <span class="small muted">from {{ counts.signals }} posts &amp; comments</span></div>
+<div class="kpis">
+  <div class="card kpi"><span class="label">Pilgrim's share of voice</span>
+    <span class="value num">{% if us and us.share is not none %}{{ (100 * us.share)|round|int }}%{{ delta(us.delta, us.prev_date) }}{% else %}—{% endif %}</span>
+    <span class="foot">{% if us and us.row %}Named in {{ us.row.answers_mentioning }} of {{ us.row.total_questions }} buyer questions{% else %}Not measured yet{% endif %}</span></div>
+  <div class="card kpi"><span class="label">Rank among {{ TRACKED|length }} brands</span>
+    <span class="value num">{% if us and us.rank %}#{{ us.rank }}{% else %}—{% endif %}</span>
+    <span class="foot">{% if rows and rows[0].share is not none %}Leader: {{ rows[0].brand }} {{ (100 * rows[0].share)|round|int }}%{% endif %}</span></div>
+  <div class="card kpi"><span class="label">Questions tracked</span>
+    <span class="value num">{{ counts.groups }}</span>
+    <span class="foot">From {{ counts.signals }} posts and comments</span></div>
+  <div class="card kpi"><span class="label">Drafts ready for review</span>
+    <span class="value num">{{ ready }}{% if blocked %}<small>{{ blocked }} blocked</small>{% endif %}</span>
+    <span class="foot">From the latest run</span></div>
 </div>
 
-<div class="grid cols-2">
-  <div>
-    <section class="card">
-      <div class="card-head"><h2>Share of voice, latest run</h2><a class="link small" href="/visibility">All answers</a></div>
-      {% if v.models %}
-      <div class="table-wrap"><table>
-        <thead><tr><th>Brand</th>{% for m in v.models %}<th>{{ MODEL_NAMES.get(m, m) }}</th>{% endfor %}<th class="hide-sm hide-md">Trend</th></tr></thead>
-        <tbody>
-        {% for b in TRACKED %}
-        <tr class="{{ 'us' if b == 'Pilgrim' }}"><td><b>{{ b }}</b></td>
-          {% for m in v.models %}{% set r = v.table[b][m] if m in v.table[b] else none %}
-          <td>{% if r %}<div class="num">{{ r.answers_mentioning }}/{{ r.total_questions }}</div>
-            <div class="bar"><i style="width:{{ (100 * r.answers_mentioning / r.total_questions)|round }}%"></i></div>{% else %}—{% endif %}</td>
-          {% endfor %}
-          <td class="hide-sm hide-md">{{ spark(v.series[(b, v.models[0])]) if v.models else "" }}</td></tr>
-        {% endfor %}
-        </tbody></table></div>
-      <p class="small muted" style="padding:10px 16px">Answers mentioning the brand out of the fixed buyer questions (majority of repeated samples).</p>
-      {% else %}<div class="empty">No measurement yet. The first scheduled run fills this in.</div>{% endif %}
-    </section>
-
-    <section class="card">
-      <div class="card-head"><h2>Top questions people ask</h2><a class="link small" href="/questions">All {{ counts.groups }}</a></div>
-      {% if groups %}<ul class="list">
-        {% for g in groups %}<li><span class="tag num">#{{ g.rank }}</span>
-          <span class="grow"><a href="/questions/{{ g.key }}"><b>{{ g.label }}</b></a>
-          <span class="meta"> · {{ g.mentions }} mention{{ 's' if g.mentions != 1 }} · latest {{ g.latest_date.strftime('%d %b %Y') if g.latest_date else '—' }}</span></span></li>{% endfor %}
-      </ul>{% else %}<div class="empty">No questions collected yet.</div>{% endif %}
-    </section>
-  </div>
-  <div>
-    <section class="card">
-      <div class="card-head"><h2>Sources AI answers cite</h2></div>
-      {% if cites %}<ul class="list">{% for d, n in cites %}<li><span class="grow">{{ d }}</span><span class="num muted">{{ n }}</span></li>{% endfor %}</ul>
-      {% else %}<div class="empty">From the "Gemini + Google results" model, once measured.</div>{% endif %}
-    </section>
-    <section class="card">
-      <div class="card-head"><h2>Latest content drafts</h2><a class="link small" href="/content">All</a></div>
-      {% if drafts %}<ul class="list">{% for d in drafts %}<li><span class="tag">{{ d.kind }}</span>
-        <span class="grow"><a href="/content/{{ d.id }}"><b>{{ d.title }}</b></a></span><span class="dot {{ d.status }}">{{ 'ready for review' if d.status == 'draft' else 'blocked' }}</span></li>{% endfor %}</ul>
-      {% else %}<div class="empty">No drafts yet.</div>{% endif %}
-    </section>
-  </div>
+<div class="grid g-main">
+  <section class="card">
+    <div class="card-head"><h2>Share of voice over time</h2><span class="hint">{{ MODEL_NAMES.get(m, m) if m else '' }}</span></div>
+    {% if m %}<div class="chart-box hide-sm">{{ line_chart(v, m) }}</div><div class="chart-box show-sm">{{ line_chart(v, m, w=340, h=230) }}</div>
+    <div class="legend"><span><i class="us"></i>Pilgrim</span><span><i></i>Other tracked brands (hover a point for its name)</span></div>
+    {% else %}<div class="empty"><b>No measurement yet</b>The first scheduled run fills this in.</div>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Brand ranking</h2><a class="more" href="/visibility{{ '?model=' ~ m|urlencode if m }}">Details {{ icon('arrow') }}</a></div>
+    {% if m %}<ol class="rank">{% for r in rows %}
+      <li class="{{ 'us' if r.brand == 'Pilgrim' }}"><span class="pos num">{{ r.rank or '' }}</span>
+        <span class="avatar {{ 'us' if r.brand == 'Pilgrim' }}">{{ initials(r.brand) }}</span>
+        <span class="who"><b>{{ r.brand }}</b><div class="meter"><i style="width:{{ (100 * (r.share or 0))|round }}%"></i></div></span>
+        <span class="pct num">{{ (100 * r.share)|round|int ~ '%' if r.share is not none else '—' }}</span>
+        <span class="chg">{{ delta(r.delta, r.prev_date) }}</span></li>{% endfor %}</ol>
+    {% else %}<div class="empty">No measurement yet.</div>{% endif %}
+  </section>
 </div>
+
+<div class="grid g-main">
+  <section class="card">
+    <div class="card-head"><h2>Top questions</h2><a class="more" href="/questions">All {{ counts.groups }} {{ icon('arrow') }}</a></div>
+    {% if groups %}<div class="table-wrap" style="margin-top:12px"><table>
+      <thead><tr><th>Question</th><th class="r">Mentions</th><th class="hide-sm">Latest</th></tr></thead>
+      <tbody>{% for g in groups %}<tr>
+        <td><a class="t-title" href="/questions/{{ g.key }}">{{ g.label }}</a><span class="t-sub">{{ sources(g.sources) }}</span></td>
+        <td class="r num">{{ g.mentions }}</td>
+        <td class="hide-sm nowrap muted">{{ g.latest_date.strftime('%d %b %Y') if g.latest_date else '—' }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<div class="empty">No questions collected yet.</div>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Sources AI answers cite</h2><span class="hint">With Google results</span></div>
+    {% if cites %}{% set top = cites[0][1] %}<div class="srcs">{% for d, n in cites %}
+      <div class="src"><img src="https://www.google.com/s2/favicons?domain={{ d|urlencode }}&sz=32" alt="" loading="lazy">
+        <span class="d">{{ d }}</span><div class="meter"><i style="width:{{ (100 * n / top)|round }}%"></i></div><span class="n num">{{ n }}</span></div>{% endfor %}</div>
+    {% else %}<div class="empty">Appears once the search-grounded model has run.</div>{% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Latest content drafts</h2><a class="more" href="/content">All drafts {{ icon('arrow') }}</a></div>
+  {% if drafts %}<ul class="rows" style="margin-top:8px">{% for d in drafts %}
+    <li>{{ icon('doc') }}<span class="grow"><a class="title" href="/content/{{ d.id }}">{{ d.title }}</a>
+      <span class="sub">{{ d.kind|upper if d.kind == 'faq' else d.kind|capitalize }} · {{ d.created_at.strftime('%d %b %Y') }}</span></span>{{ status(d.status) }}</li>{% endfor %}</ul>
+  {% else %}<div class="empty">No drafts yet.</div>{% endif %}
+</section>
 {% endblock %}

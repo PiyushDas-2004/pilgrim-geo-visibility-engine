@@ -1,17 +1,24 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, sources %}
 {% block title %}{{ g.label }}{% endblock %}
 {% block content %}
-<div class="head"><div><p class="small muted"><a class="link" href="/questions">Questions</a> · {{ g.key }}</p>
-  <h1>{{ g.label }}</h1>
-  <p class="sub">Rank #{{ g.rank or '—' }} · {{ g.mentions }} mention{{ 's' if g.mentions != 1 }} · latest {{ g.latest_date.strftime('%d %b %Y') if g.latest_date else '—' }} · score {{ '%.2f'|format(g.score) }}</p></div></div>
-<section class="card">
-  <div class="card-head"><h2>How people asked it</h2></div>
-  <ul class="list">{% for q, s in members %}
-    <li><span class="tag">{{ s.source }}</span><span class="grow">{{ q.text }}
-      <div class="meta">{{ s.community }} · {{ s.posted_at.strftime('%d %b %Y') if s.posted_at else 'date not shown' }} ·
-        <a class="link" href="{{ s.url|httpurl }}" target="_blank" rel="noopener">source</a></div>
-      <details><summary>Original text</summary><div class="answer">{{ s.title }}{% if s.text %}
-{{ s.text }}{% endif %}</div></details></span></li>
+<div class="page-head"><div>
+  <div class="crumbs"><a href="/questions">Questions</a>{{ icon('chevron') }}<span class="num">{{ g.key }}</span></div>
+  <h1>{{ g.label }}</h1></div></div>
+<div class="kpis">
+  <div class="card kpi"><span class="label">Rank</span><span class="value num">{{ '#' ~ g.rank if g.rank else '—' }}</span></div>
+  <div class="card kpi"><span class="label">Mentions</span><span class="value num">{{ g.mentions }}</span></div>
+  <div class="card kpi"><span class="label">Latest post</span><span class="value num" style="font-size:20px">{{ g.latest_date.strftime('%d %b %Y') if g.latest_date else '—' }}</span></div>
+  <div class="card kpi"><span class="label">Sources</span><span class="foot" style="margin-top:6px">{{ sources(g.sources) }}</span></div>
+</div>
+<section class="card flush">
+  <div class="card-head"><h2>How people asked it</h2><span class="hint">{{ members|length }} post{{ 's' if members|length != 1 }}, newest first</span></div>
+  <ul class="rows">{% for q, s in members %}
+    <li style="align-items:flex-start"><span class="grow"><span class="title" style="font-weight:500">{{ q.text }}</span>
+      <span class="sub">{{ {'reddit': 'Reddit', 'quora': 'Quora', 'youtube': 'YouTube', 'forum': 'Forum'}.get(s.source, s.source|capitalize) }} · {{ s.community }} · {{ s.posted_at.strftime('%d %b %Y') if s.posted_at else 'date not shown' }}</span>
+      <details class="disclose"><summary>{{ icon('chevron') }}Original text</summary><div class="answer">{{ s.title }}{% if s.text %}
+{{ s.text }}{% endif %}</div></details></span>
+      <a class="icon-link" href="{{ s.url|httpurl }}" target="_blank" rel="noopener" title="Open the source">{{ icon('external') }}</a></li>
   {% endfor %}</ul>
 </section>
 {% endblock %}
