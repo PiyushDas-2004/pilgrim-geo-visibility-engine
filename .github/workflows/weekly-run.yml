@@ -9,6 +9,9 @@ name: GEO run
 on:
   schedule:
     - cron: "47 6 * * *"
+    # Review-day only: GitHub had not started a scheduled run yet, so extra slots on 21 Dec
+    # (16:47-18:17 UTC, i.e. 22:17-23:47 IST) give it more chances before the deadline.
+    - cron: "17,47 16-18 21 12 *"
   workflow_dispatch:
     inputs:
       skip:
