@@ -6,7 +6,7 @@
 <title>{% block title %}{% endblock %} · Pilgrim AI visibility</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/app.css?v=4">
+<link rel="stylesheet" href="/static/app.css?v=5">
 </head>
 <body>
 {% set p = request.url.path %}
@@ -21,7 +21,7 @@
       <a href="/runs" class="{{ 'on' if p.startswith('/runs') }}">Runs</a>
       <a href="/method" class="{{ 'on' if p.startswith('/method') }}">Method</a>
     </nav>
-    <div class="side-foot">Runs every Monday 09:00 IST by itself.<br>Data: Reddit, Quora &amp; forums via Google, YouTube.</div>
+    <div class="side-foot">Runs by itself every day at 12:17 IST.<br>Data: Reddit, Quora &amp; forums via Google, YouTube.</div>
   </aside>
   <main class="page">{% block content %}{% endblock %}</main>
 </div>

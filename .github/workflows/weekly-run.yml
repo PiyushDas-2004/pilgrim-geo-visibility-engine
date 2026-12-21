@@ -1,11 +1,14 @@
-name: Weekly GEO run
+name: GEO run
 
-# Runs by itself every Monday at 03:30 UTC (09:00 IST). "Run workflow" on the
+# Runs by itself every day at 06:47 UTC (12:17 IST): an off-peak minute, because GitHub
+# delays or drops scheduled runs at busy times (the first Monday 03:30 UTC run never
+# started). Weekly would be enough for a brand team; daily keeps fresh evidence during
+# review and uses ~72 of Serper's free credits a run. "Run workflow" on the
 # Actions tab starts one by hand. Results go to Postgres (the dashboard reads
 # it) and the required files under output/ are committed back to the repo.
 on:
   schedule:
-    - cron: "30 3 * * 1"
+    - cron: "47 6 * * *"
   workflow_dispatch:
     inputs:
       skip:

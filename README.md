@@ -15,7 +15,7 @@ Decisions, method and limits are in [BUILD_LOG.md](BUILD_LOG.md).
   - **Share of voice:** every AI answer from the latest run, with the brands it named.
   - **Questions:** the groups and their source links.
   - **Runs:** each run and its steps.
-- **Runs by itself:** [`.github/workflows/weekly-run.yml`](.github/workflows/weekly-run.yml) runs every Monday at 09:00 IST. To start one by hand, open **Actions → Weekly GEO run → Run workflow**. Each run commits the files below. A second run adds only new posts, and share-of-voice rows are unique per date, model and brand.
+- **Runs by itself:** [`.github/workflows/weekly-run.yml`](.github/workflows/weekly-run.yml) runs every day at 12:17 IST. To start one by hand, open **Actions → GEO run → Run workflow**. Each run commits the files below. A second run adds only new posts, and share-of-voice rows are unique per date, model and brand.
 - **Required files:**
   - [`output/questions.csv`](output/questions.csv)
   - [`output/share_of_voice.csv`](output/share_of_voice.csv)
@@ -60,5 +60,5 @@ Fill in `.env` before running the pipeline. Set `LLM_PROVIDER=ollama` to run ext
 | Serper | Google's index of Reddit and Quora threads, and grounding for the search-based model |
 | YouTube Data API | Question comments |
 | Neon | Postgres |
-| GitHub Actions | The weekly schedule |
+| GitHub Actions | The daily schedule |
 | Render | The dashboard |

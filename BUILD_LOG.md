@@ -14,7 +14,7 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
 ## 2. How it works
 
 ```
- GitHub Actions (Mon 09:00 IST, or "Run workflow")
+ GitHub Actions (daily 12:17 IST, or "Run workflow")
         │  python -m app.pipeline run
         ▼
  ┌─────────────── pipeline (app/pipeline.py), each step recorded in runs.steps ───────────────┐
@@ -107,6 +107,8 @@ So this is a **weekly system**, not a report. It collects, groups, measures, dra
   - **Claim-check false positives:** a cited thread's *title* ("Any dermatologist recommended serum?") and a shopper's *question* used as a heading ("Will it stop hair fall completely?") were blocked as Pilgrim's own claims. Link text and question sentences are now exempt; our own sentences are still checked.
   - **Output files:** an automated check of `questions.csv` (30 unique groups, ISO dates, thread links only), `share_of_voice.csv` (unique date × model × brand, mentions ≤ total) and the 3 drafts all passes.
 
+- **The first scheduled run never started.** The workflow was active and the cron was correct (Monday 03:30 UTC), but GitHub didn't start it; GitHub warns that scheduled runs can be delayed or dropped under load. The schedule is now **daily at 06:47 UTC (12:17 IST)**, an off-peak minute. Weekly would be enough for the brand team; daily keeps evidence fresh during review and costs about 72 Serper credits a run (the free 2,500 cover about 4 weeks). A production version would use a paid Serper plan, or an external scheduler calling the workflow API as a backup.
+
 ## 6. What's missing or fragile, and next steps
 
 - **Reddit coverage depends on Google's index.** It's recent but not complete. The next step is to apply for Reddit Data API access and add it as a source.
@@ -151,8 +153,8 @@ Every brand is within one question and the ranking is the same. For the 144 ques
 ## 7. Rough running cost
 
 - **₹0 a month** on free tiers.
-- **Each weekly run uses:**
-  - Serper: about 70 of the 2,500 free credits, so the free credits last about 35 weeks; the paid plan after that is about $50 for 50k.
+- **Each run uses:**
+  - Serper: about 70 of the 2,500 free credits, so the free credits last about 4 weeks of daily runs (35 weeks if weekly); the paid plan after that is about $50 for 50k.
   - YouTube: about 620 of the 10,000 free units a day.
   - Gemini and Gemma: about 170 calls a run, well within the free daily limits.
   - GitHub Actions: about 25 minutes, within the free tier.
