@@ -35,3 +35,15 @@ run_date,model,brand,answers_mentioning,total_questions
 2026-12-22,gemini+search,Plum,0,24
 2026-12-22,gemini+search,The Derma Co,1,24
 2026-12-22,gemini+search,WOW Skin Science,1,24
+2026-12-23,gemini,Mamaearth,9,24
+2026-12-23,gemini,Minimalist,8,24
+2026-12-23,gemini,Pilgrim,7,24
+2026-12-23,gemini,Plum,6,24
+2026-12-23,gemini,The Derma Co,0,24
+2026-12-23,gemini,WOW Skin Science,2,24
+2026-12-23,gemini+search,Mamaearth,0,24
+2026-12-23,gemini+search,Minimalist,1,24
+2026-12-23,gemini+search,Pilgrim,1,24
+2026-12-23,gemini+search,Plum,1,24
+2026-12-23,gemini+search,The Derma Co,0,24
+2026-12-23,gemini+search,WOW Skin Science,2,24
