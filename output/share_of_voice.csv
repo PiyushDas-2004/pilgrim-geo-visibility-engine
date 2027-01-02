@@ -161,3 +161,21 @@ run_date,model,brand,answers_mentioning,total_questions
 2027-01-01,gemini+search,Plum,0,24
 2027-01-01,gemini+search,The Derma Co,0,24
 2027-01-01,gemini+search,WOW Skin Science,0,24
+2027-01-02,gemini,Mamaearth,12,24
+2027-01-02,gemini,Minimalist,7,24
+2027-01-02,gemini,Pilgrim,9,24
+2027-01-02,gemini,Plum,6,24
+2027-01-02,gemini,The Derma Co,1,24
+2027-01-02,gemini,WOW Skin Science,1,24
+2027-01-02,gemini+search,Mamaearth,6,24
+2027-01-02,gemini+search,Minimalist,2,24
+2027-01-02,gemini+search,Pilgrim,6,24
+2027-01-02,gemini+search,Plum,0,24
+2027-01-02,gemini+search,The Derma Co,0,24
+2027-01-02,gemini+search,WOW Skin Science,0,24
+2027-01-02,gemini-3.5-flash,Mamaearth,1,13
+2027-01-02,gemini-3.5-flash,Minimalist,2,13
+2027-01-02,gemini-3.5-flash,Pilgrim,0,13
+2027-01-02,gemini-3.5-flash,Plum,0,13
+2027-01-02,gemini-3.5-flash,The Derma Co,0,13
+2027-01-02,gemini-3.5-flash,WOW Skin Science,1,13
